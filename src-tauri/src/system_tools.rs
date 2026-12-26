@@ -349,19 +349,64 @@ pub async fn run_quick_tweak(tweak_id: String) -> Result<String, String> {
 
 #[cfg(target_os = "windows")]
 fn set_power_plan(guid: &str, name: &str) -> Result<String, String> {
+    // 1. Try activating the standard GUID directly
     let out = std::process::Command::new("powercfg")
         .args(["/setactive", guid])
         .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map_err(|e| format!("Failed to switch power plan: {}", e))?;
     if out.status.success() {
-        Ok(format!("Switched Power Plan to {}.", name))
-    } else {
-        Err(format!(
-            "Power plan '{}' may not be enabled on this PC (Modern Standby).",
-            name
-        ))
+        return Ok(format!("Switched Power Plan to {}.", name));
     }
+
+    // 2. On Modern Standby PCs, check if a scheme with this name already exists in `powercfg /list`
+    let list_out = std::process::Command::new("powercfg")
+        .arg("/list")
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Failed to list power plans: {}", e))?;
+    let list_str = String::from_utf8_lossy(&list_out.stdout);
+    let target_lower = name.to_lowercase();
+    for line in list_str.lines() {
+        if line.to_lowercase().contains(&target_lower) {
+            if let Some(found_guid) = line.split_whitespace().find(|w| w.len() == 36 && w.contains('-')) {
+                let act = std::process::Command::new("powercfg")
+                    .args(["/setactive", found_guid])
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .output()
+                    .map_err(|e| format!("Failed to activate power plan: {}", e))?;
+                if act.status.success() {
+                    return Ok(format!("Switched Power Plan to {}.", name));
+                }
+            }
+        }
+    }
+
+    // 3. Otherwise duplicate the built-in Windows template scheme and activate it
+    let dup = std::process::Command::new("powercfg")
+        .args(["-duplicatescheme", guid])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Failed to unlock {} plan: {}", name, e))?;
+    let dup_str = String::from_utf8_lossy(&dup.stdout);
+    if let Some(new_guid) = dup_str
+        .split_whitespace()
+        .find(|w| w.len() == 36 && w.contains('-'))
+    {
+        let act = std::process::Command::new("powercfg")
+            .args(["/setactive", new_guid])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| format!("Failed to activate {} plan: {}", name, e))?;
+        if act.status.success() {
+            return Ok(format!("Unlocked & switched Power Plan to {}.", name));
+        }
+    }
+
+    Err(format!(
+        "Could not switch to '{}'. Try Windows Settings > System > Power & battery (or OMEN Gaming Hub).",
+        name
+    ))
 }
 
 #[cfg(target_os = "windows")]
