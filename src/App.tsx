@@ -1,50 +1,128 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
+import { Sidebar } from "./components/Sidebar";
+import { HealthDashboard } from "./components/HealthDashboard";
+import type {
+  LogicalVolumeSummary,
+  SystemTelemetry,
+  TabId,
+} from "./types/omnipc";
+
+const DiskAnalyzerView = lazy(() =>
+  import("./components/DiskAnalyzerView").then((m) => ({
+    default: m.DiskAnalyzerView,
+  }))
+);
+const PartitionsView = lazy(() =>
+  import("./components/PartitionsView").then((m) => ({
+    default: m.PartitionsView,
+  }))
+);
+const ProcessesView = lazy(() =>
+  import("./components/ProcessesView").then((m) => ({
+    default: m.ProcessesView,
+  }))
+);
 
 function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+  const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [telemetry, setTelemetry] = useState<SystemTelemetry | null>(null);
+  const [cpuHistory, setCpuHistory] = useState<number[]>([]);
+  const [memHistory, setMemHistory] = useState<number[]>([]);
+  const [volumes, setVolumes] = useState<LogicalVolumeSummary[]>([]);
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+  const fetchVolumes = useCallback(async () => {
+    try {
+      const list = await invoke<LogicalVolumeSummary[]>("get_logical_volumes");
+      setVolumes(list);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const poll = async () => {
+      try {
+        const data = await invoke<SystemTelemetry>("get_system_telemetry");
+        if (!active) return;
+        setTelemetry(data);
+        setCpuHistory((prev) => [...prev.slice(-29), data.cpu_usage]);
+        const memPct =
+          data.mem_total_bytes > 0
+            ? (data.mem_used_bytes / data.mem_total_bytes) * 100
+            : 0;
+        setMemHistory((prev) => [...prev.slice(-29), memPct]);
+      } catch {
+        // ignore
+      }
+    };
+
+    poll();
+    fetchVolumes();
+    const id = setInterval(poll, 1500);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, [fetchVolumes]);
 
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
+    <div className="flex h-screen w-screen overflow-hidden bg-[#090A0F] text-zinc-100">
+      <Sidebar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        healthScore={telemetry?.health_score ?? null}
+        hostname={telemetry?.hostname ?? ""}
+      />
 
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
+      <main className="flex-1 overflow-y-auto p-6">
+        <header className="mb-5 flex items-center justify-between">
+          <div>
+            <h1 className="text-lg font-semibold tracking-tight text-white">
+              {activeTab === "overview" && "PC Health & Telemetry"}
+              {activeTab === "analyzer" && "Disk Analyzer & SMART Health"}
+              {activeTab === "partitions" && "Partitions & Volume Manager"}
+              {activeTab === "processes" && "Process Monitor"}
+            </h1>
+            <p className="text-xs text-zinc-500">
+              {activeTab === "overview" &&
+                "Real-time processor, memory, power, and storage diagnostics"}
+              {activeTab === "analyzer" &&
+                "Parallel directory space mapping, Treemap/Sunburst & drive health"}
+              {activeTab === "partitions" &&
+                "Inspect physical disk layouts and manage volumes with UAC safety"}
+              {activeTab === "processes" &&
+                "Monitor active Windows processes and memory consumption"}
+            </p>
+          </div>
+        </header>
 
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
+        <Suspense
+          fallback={
+            <div className="py-12 text-center text-xs text-zinc-500">
+              Loading module...
+            </div>
+          }
+        >
+          {activeTab === "overview" && (
+            <HealthDashboard
+              telemetry={telemetry}
+              cpuHistory={cpuHistory}
+              memHistory={memHistory}
+              volumes={volumes}
+              onNavigate={setActiveTab}
+            />
+          )}
+          {activeTab === "analyzer" && <DiskAnalyzerView volumes={volumes} />}
+          {activeTab === "partitions" && (
+            <PartitionsView onVolumesChanged={fetchVolumes} />
+          )}
+          {activeTab === "processes" && <ProcessesView />}
+        </Suspense>
+      </main>
+    </div>
   );
 }
 
