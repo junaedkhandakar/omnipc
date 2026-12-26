@@ -1,0 +1,131 @@
+export type TabId = "overview" | "analyzer" | "partitions" | "processes";
+
+export interface SystemTelemetry {
+  hostname: string;
+  os_name: string;
+  os_version: string;
+  uptime_secs: number;
+  cpu_brand: string;
+  cpu_cores: number;
+  cpu_usage: number;
+  cpu_per_core: number[];
+  cpu_freq_mhz: number;
+  cpu_temp_c: number | null;
+  mem_total_bytes: number;
+  mem_used_bytes: number;
+  mem_available_bytes: number;
+  swap_total_bytes: number;
+  swap_used_bytes: number;
+  battery: BatteryInfo | null;
+  health_score: number;
+  health_notes: string[];
+}
+
+export interface BatteryInfo {
+  charge_percent: number;
+  is_charging: boolean;
+  status_text: string;
+}
+
+export interface ProcessItem {
+  pid: number;
+  name: string;
+  cpu_usage: number;
+  memory_bytes: number;
+  status: string;
+  is_system: boolean;
+}
+
+export interface PhysicalDriveHealth {
+  device_id: string;
+  friendly_name: string;
+  media_type: string;
+  bus_type: string;
+  size_bytes: number;
+  health_status: string;
+  operational_status: string;
+  temperature_c: number | null;
+  wear_percent: number | null;
+  read_errors: number | null;
+  write_errors: number | null;
+}
+
+export interface LogicalVolumeSummary {
+  mount_point: string;
+  label: string;
+  file_system: string;
+  total_bytes: number;
+  available_bytes: number;
+  used_bytes: number;
+  is_removable: boolean;
+}
+
+export interface DiskTreeNode {
+  name: string;
+  path: string;
+  size_bytes: number;
+  file_count: number;
+  is_dir: boolean;
+  children: DiskTreeNode[];
+}
+
+export interface LargeFileItem {
+  name: string;
+  path: string;
+  size_bytes: number;
+  extension: string;
+}
+
+export interface CategoryBreakdown {
+  category: string;
+  size_bytes: number;
+  file_count: number;
+  color: string;
+}
+
+export interface DiskScanResult {
+  root_path: string;
+  total_bytes: number;
+  total_files: number;
+  total_dirs: number;
+  duration_ms: number;
+  tree: DiskTreeNode;
+  largest_files: LargeFileItem[];
+  categories: CategoryBreakdown[];
+}
+
+export interface ScanProgress {
+  files_scanned: number;
+  bytes_scanned: number;
+  current_path: string;
+}
+
+export interface PartitionInfo {
+  disk_number: number;
+  partition_number: number;
+  drive_letter: string | null;
+  label: string | null;
+  file_system: string | null;
+  type_name: string;
+  offset_bytes: number;
+  size_bytes: number;
+  free_bytes: number | null;
+  is_boot: boolean;
+  is_system: boolean;
+  is_readonly: boolean;
+  is_protected: boolean;
+  protection_reason: string | null;
+}
+
+export interface DiskLayoutInfo {
+  disk_number: number;
+  friendly_name: string;
+  bus_type: string;
+  partition_style: string;
+  size_bytes: number;
+  allocated_bytes: number;
+  unallocated_bytes: number;
+  health_status: string;
+  is_boot_disk: boolean;
+  partitions: PartitionInfo[];
+}
