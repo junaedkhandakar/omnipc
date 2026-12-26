@@ -24,6 +24,16 @@ const ProcessesView = lazy(() =>
     default: m.ProcessesView,
   }))
 );
+const StartupView = lazy(() =>
+  import("./components/StartupView").then((m) => ({
+    default: m.StartupView,
+  }))
+);
+const ToolkitView = lazy(() =>
+  import("./components/ToolkitView").then((m) => ({
+    default: m.ToolkitView,
+  }))
+);
 
 function App() {
   const [activeTab, setActiveTab] = useState<TabId>("overview");
@@ -85,6 +95,8 @@ function App() {
               {activeTab === "analyzer" && "Disk Analyzer & SMART Health"}
               {activeTab === "partitions" && "Partitions & Volume Manager"}
               {activeTab === "processes" && "Process Monitor"}
+              {activeTab === "startup" && "Startup Apps & Services"}
+              {activeTab === "toolkit" && "System Toolkit & Hardware"}
             </h1>
             <p className="text-xs text-zinc-500">
               {activeTab === "overview" &&
@@ -95,6 +107,10 @@ function App() {
                 "Inspect physical disk layouts and manage volumes with UAC safety"}
               {activeTab === "processes" &&
                 "Monitor active Windows processes and memory consumption"}
+              {activeTab === "startup" &&
+                "Toggle user startup programs and inspect Windows background services"}
+              {activeTab === "toolkit" &&
+                "GPU & network diagnostics, power plans, and one-click Windows tweaks"}
             </p>
           </div>
         </header>
@@ -120,6 +136,8 @@ function App() {
             <PartitionsView onVolumesChanged={fetchVolumes} />
           )}
           {activeTab === "processes" && <ProcessesView />}
+          {activeTab === "startup" && <StartupView />}
+          {activeTab === "toolkit" && <ToolkitView />}
         </Suspense>
       </main>
     </div>

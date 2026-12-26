@@ -1,4 +1,10 @@
-export type TabId = "overview" | "analyzer" | "partitions" | "processes";
+export type TabId =
+  | "overview"
+  | "analyzer"
+  | "partitions"
+  | "processes"
+  | "startup"
+  | "toolkit";
 
 export interface SystemTelemetry {
   hostname: string;
@@ -128,4 +134,36 @@ export interface DiskLayoutInfo {
   health_status: string;
   is_boot_disk: boolean;
   partitions: PartitionInfo[];
+}
+
+export interface PartitionSupportedSize {
+  min_bytes: number;
+  max_bytes: number;
+}
+
+export interface StartupItem {
+  name: string;
+  command: string;
+  scope: string;
+  enabled: boolean;
+}
+
+export interface ServiceItem {
+  name: string;
+  display_name: string;
+  status: string;
+  start_type: string;
+}
+
+export interface NetworkAdapterInfo {
+  name: string;
+  ip_address: string;
+  link_speed: string;
+}
+
+export interface HardwareExtras {
+  gpu_name: string;
+  gpu_vram_mb: number | null;
+  power_plan: string;
+  network_adapters: NetworkAdapterInfo[];
 }

@@ -4,8 +4,10 @@ import {
   Cpu,
   HardDrive,
   PieChart,
+  Power,
   ShieldCheck,
   Sparkles,
+  Wrench,
 } from "lucide-react";
 import type { TabId } from "../types/omnipc";
 
@@ -40,6 +42,18 @@ const NAV_ITEMS: { id: TabId; label: string; subtitle: string; icon: React.Compo
     label: "Processes",
     subtitle: "Live Tasks & Memory",
     icon: Cpu,
+  },
+  {
+    id: "startup",
+    label: "Startup & Services",
+    subtitle: "Boot Apps & Services",
+    icon: Power,
+  },
+  {
+    id: "toolkit",
+    label: "System Toolkit",
+    subtitle: "GPU, Network & Tweaks",
+    icon: Wrench,
   },
 ];
 
