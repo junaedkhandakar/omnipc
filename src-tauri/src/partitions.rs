@@ -39,15 +39,22 @@ pub struct DiskLayoutInfo {
     pub partitions: Vec<PartitionInfo>,
 }
 
+#[derive(Debug, Serialize, Clone)]
+pub struct PartitionSupportedSize {
+    pub min_bytes: u64,
+    pub max_bytes: u64,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct PartitionActionRequest {
-    pub action: String, // "change_letter" | "remove_letter" | "format" | "resize" | "delete" | "create_volume"
+    pub action: String, // "change_letter" | "remove_letter" | "format" | "resize" | "delete" | "create_volume" | "rename_label" | "scan_volume"
     pub disk_number: u32,
     pub partition_number: Option<u32>,
     pub new_drive_letter: Option<String>,
     pub file_system: Option<String>,
     pub label: Option<String>,
     pub size_gb: Option<f64>,
+    pub expert_override: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -334,15 +341,43 @@ fn build_elevated_script(
         }
         "delete" => {
             let p = target_part.ok_or_else(|| "Partition not found.".to_string())?;
-            if p.is_protected {
+            let is_os_or_efi =
+                p.is_boot || p.is_system || p.drive_letter.as_deref() == Some("C");
+            if is_os_or_efi {
+                return Err("Cannot delete active OS (C:), Boot, or EFI System partition.".to_string());
+            }
+            if p.is_protected && req.expert_override != Some(true) {
                 return Err(p
                     .protection_reason
                     .clone()
-                    .unwrap_or_else(|| "Partition is protected.".to_string()));
+                    .unwrap_or_else(|| "Partition is protected. Enable Expert Mode to override.".to_string()));
             }
             Ok(format!(
                 "Remove-Partition -DiskNumber {} -PartitionNumber {} -Confirm:$false -ErrorAction Stop",
                 req.disk_number, p.partition_number
+            ))
+        }
+        "rename_label" => {
+            let p = target_part.ok_or_else(|| "Partition not found.".to_string())?;
+            let letter = p
+                .drive_letter
+                .as_deref()
+                .ok_or_else(|| "Partition has no assigned drive letter.".to_string())?;
+            let label = sanitize_label(req.label.as_deref().unwrap_or(""));
+            Ok(format!(
+                "Set-Volume -DriveLetter {} -NewFileSystemLabel '{}' -ErrorAction Stop",
+                letter, label
+            ))
+        }
+        "scan_volume" => {
+            let p = target_part.ok_or_else(|| "Partition not found.".to_string())?;
+            let letter = p
+                .drive_letter
+                .as_deref()
+                .ok_or_else(|| "Partition has no assigned drive letter.".to_string())?;
+            Ok(format!(
+                "Repair-Volume -DriveLetter {} -Scan -ErrorAction Stop | Out-Null",
+                letter
             ))
         }
         "create_volume" => {
@@ -448,6 +483,54 @@ pub async fn run_partition_action(req: PartitionActionRequest) -> Result<String,
     }
 }
 
+#[tauri::command]
+pub async fn get_partition_supported_size(
+    disk_number: u32,
+    partition_number: u32,
+) -> Result<PartitionSupportedSize, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            let script = format!(
+                "$s = Get-PartitionSupportedSize -DiskNumber {} -PartitionNumber {} -ErrorAction Stop; [PSCustomObject]@{{ MinBytes = [uint64]$s.SizeMin; MaxBytes = [uint64]$s.SizeMax }} | ConvertTo-Json -Compress",
+                disk_number, partition_number
+            );
+            let output = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("Failed to query supported size: {}", e))?;
+
+            let raw = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if raw.is_empty() {
+                return Err("Could not determine supported resize bounds.".to_string());
+            }
+
+            #[derive(Deserialize)]
+            #[serde(rename_all = "PascalCase")]
+            struct PsSize {
+                min_bytes: u64,
+                max_bytes: u64,
+            }
+
+            let parsed: PsSize =
+                serde_json::from_str(&raw).map_err(|e| format!("Parse error: {}", e))?;
+            Ok(PartitionSupportedSize {
+                min_bytes: parsed.min_bytes,
+                max_bytes: parsed.max_bytes,
+            })
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (disk_number, partition_number);
+        Err("Not supported on this OS".to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{build_elevated_script, check_protection, PartitionActionRequest, PartitionInfo};
@@ -489,6 +572,7 @@ mod tests {
             file_system: Some("NTFS".to_string()),
             label: Some("Test".to_string()),
             size_gb: None,
+            expert_override: None,
         };
 
         assert!(build_elevated_script(&req, Some(&part)).is_err());

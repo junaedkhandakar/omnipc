@@ -7,10 +7,18 @@ import {
   Plus,
   RefreshCw,
   Shield,
+  ShieldAlert,
   SlidersHorizontal,
+  Stethoscope,
+  Tag,
   Trash2,
+  Unlock,
 } from "lucide-react";
-import type { DiskLayoutInfo, PartitionInfo } from "../types/omnipc";
+import type {
+  DiskLayoutInfo,
+  PartitionInfo,
+  PartitionSupportedSize,
+} from "../types/omnipc";
 import { formatBytes } from "../utils/format";
 
 type ModalState =
@@ -21,7 +29,9 @@ type ModalState =
         | "format"
         | "resize"
         | "delete"
-        | "create_volume";
+        | "create_volume"
+        | "rename_label"
+        | "scan_volume";
       disk: DiskLayoutInfo;
       partition?: PartitionInfo;
     }
@@ -45,6 +55,9 @@ export const PartitionsView: React.FC<{ onVolumesChanged: () => void }> = ({
   const [sizeGbInput, setSizeGbInput] = useState("");
   const [confirmText, setConfirmText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [expertMode, setExpertMode] = useState(false);
+  const [supportedSize, setSupportedSize] =
+    useState<PartitionSupportedSize | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(
     null
   );
@@ -65,8 +78,9 @@ export const PartitionsView: React.FC<{ onVolumesChanged: () => void }> = ({
     loadLayouts();
   }, []);
 
-  const openModal = (next: ModalState) => {
+  const openModal = async (next: ModalState) => {
     setConfirmText("");
+    setSupportedSize(null);
     if (next?.partition) {
       setDriveLetterInput(next.partition.drive_letter || "E");
       setLabelInput(next.partition.label || "OmniVolume");
@@ -74,6 +88,20 @@ export const PartitionsView: React.FC<{ onVolumesChanged: () => void }> = ({
       setSizeGbInput(
         (next.partition.size_bytes / (1024 * 1024 * 1024)).toFixed(1)
       );
+      if (next.kind === "resize") {
+        try {
+          const bounds = await invoke<PartitionSupportedSize>(
+            "get_partition_supported_size",
+            {
+              diskNumber: next.disk.disk_number,
+              partitionNumber: next.partition.partition_number,
+            }
+          );
+          setSupportedSize(bounds);
+        } catch {
+          // Non-fatal
+        }
+      }
     } else if (next?.disk) {
       setDriveLetterInput("");
       setLabelInput("New Volume");
@@ -111,6 +139,7 @@ export const PartitionsView: React.FC<{ onVolumesChanged: () => void }> = ({
             modal.kind === "resize" || modal.kind === "create_volume"
               ? parseFloat(sizeGbInput) || null
               : null,
+          expert_override: expertMode,
         },
       });
       setFeedback({ ok: true, msg });
@@ -150,13 +179,32 @@ export const PartitionsView: React.FC<{ onVolumesChanged: () => void }> = ({
             </p>
           </div>
         </div>
-        <button
-          onClick={loadLayouts}
-          className="flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0D0F16] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-white/[0.05]"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Rescan Disks
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setExpertMode((v) => !v)}
+            className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+              expertMode
+                ? "border-amber-400/50 bg-amber-500/15 text-amber-300"
+                : "border-white/[0.08] bg-[#0D0F16] text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200"
+            }`}
+            title="Unlock non-OS protected partitions (e.g. Recovery) for deletion"
+          >
+            {expertMode ? (
+              <Unlock className="h-3.5 w-3.5" />
+            ) : (
+              <ShieldAlert className="h-3.5 w-3.5" />
+            )}
+            Expert Mode: {expertMode ? "ON" : "OFF"}
+          </button>
+
+          <button
+            onClick={loadLayouts}
+            className="flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0D0F16] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-white/[0.05]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            Rescan Disks
+          </button>
+        </div>
       </div>
 
       {feedback && (
@@ -326,7 +374,39 @@ export const PartitionsView: React.FC<{ onVolumesChanged: () => void }> = ({
 
                     <div className="flex flex-wrap items-center gap-2">
                       <button
-                        disabled={activePart.is_boot || activePart.is_system}
+                        disabled={!activePart.drive_letter}
+                        onClick={() =>
+                          openModal({
+                            kind: "rename_label",
+                            disk,
+                            partition: activePart,
+                          })
+                        }
+                        className="flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-35"
+                      >
+                        <Tag className="h-3 w-3" />
+                        Rename
+                      </button>
+                      <button
+                        disabled={!activePart.drive_letter}
+                        onClick={() =>
+                          openModal({
+                            kind: "scan_volume",
+                            disk,
+                            partition: activePart,
+                          })
+                        }
+                        className="flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-35"
+                      >
+                        <Stethoscope className="h-3 w-3" />
+                        Scan
+                      </button>
+                      <button
+                        disabled={
+                          activePart.is_boot ||
+                          activePart.is_system ||
+                          activePart.drive_letter === "C"
+                        }
                         onClick={() =>
                           openModal({
                             kind: "change_letter",
@@ -339,7 +419,11 @@ export const PartitionsView: React.FC<{ onVolumesChanged: () => void }> = ({
                         Change Letter
                       </button>
                       <button
-                        disabled={activePart.is_protected}
+                        disabled={
+                          activePart.is_system ||
+                          activePart.type_name.toLowerCase().includes("system") ||
+                          activePart.type_name.toLowerCase().includes("reserved")
+                        }
                         onClick={() =>
                           openModal({
                             kind: "resize",
@@ -347,7 +431,7 @@ export const PartitionsView: React.FC<{ onVolumesChanged: () => void }> = ({
                             partition: activePart,
                           })
                         }
-                        className="flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-35"
+                        className="flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1.5 text-xs text-cyan-300 hover:bg-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-35"
                       >
                         <SlidersHorizontal className="h-3 w-3" />
                         Resize
@@ -368,7 +452,12 @@ export const PartitionsView: React.FC<{ onVolumesChanged: () => void }> = ({
                         Format
                       </button>
                       <button
-                        disabled={activePart.is_protected}
+                        disabled={
+                          activePart.is_boot ||
+                          activePart.is_system ||
+                          activePart.drive_letter === "C" ||
+                          (activePart.is_protected && !expertMode)
+                        }
                         onClick={() =>
                           openModal({
                             kind: "delete",
@@ -456,11 +545,42 @@ export const PartitionsView: React.FC<{ onVolumesChanged: () => void }> = ({
                 </>
               )}
 
-              {(modal.kind === "resize" || modal.kind === "create_volume") && (
+              {modal.kind === "rename_label" && (
                 <div>
                   <label className="mb-1 block text-zinc-400">
-                    Target Size (GB)
+                    New Volume Label
                   </label>
+                  <input
+                    type="text"
+                    value={labelInput}
+                    onChange={(e) => setLabelInput(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-[#090A0F] px-3 py-2 text-zinc-100 focus:border-cyan-400/50 focus:outline-none"
+                  />
+                </div>
+              )}
+
+              {modal.kind === "scan_volume" && (
+                <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/10 p-3 text-cyan-200 leading-relaxed">
+                  Runs an online NTFS/FAT health scan (`Repair-Volume -Scan`) on{" "}
+                  <strong>{modal.partition?.drive_letter}:</strong> via UAC. No
+                  data will be modified.
+                </div>
+              )}
+
+              {(modal.kind === "resize" || modal.kind === "create_volume") && (
+                <div>
+                  <div className="mb-1 flex items-center justify-between text-zinc-400">
+                    <span>Target Size (GB)</span>
+                    {modal.kind === "resize" && supportedSize && (
+                      <span className="tabular-nums text-[11px] text-cyan-300">
+                        Min:{" "}
+                        {(supportedSize.min_bytes / (1024 * 1024 * 1024)).toFixed(1)}{" "}
+                        GB • Max:{" "}
+                        {(supportedSize.max_bytes / (1024 * 1024 * 1024)).toFixed(1)}{" "}
+                        GB
+                      </span>
+                    )}
+                  </div>
                   <input
                     type="number"
                     step="0.5"
