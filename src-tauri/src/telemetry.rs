@@ -49,15 +49,21 @@ pub struct TelemetryState {
 
 impl TelemetryState {
     pub fn new() -> Self {
-        let mut sys = System::new_all();
-        sys.refresh_all();
-        let components = Components::new_with_refreshed_list();
-        let disks = Disks::new_with_refreshed_list();
-        Self {
-            sys: Mutex::new(sys),
-            components: Mutex::new(components),
-            disks: Mutex::new(disks),
-        }
+        // Initialize sysinfo on a worker thread so WMI/COM does not initialize
+        // MTA on the main GUI thread before Tauri's OleInitialize (STA).
+        std::thread::spawn(|| {
+            let mut sys = System::new_all();
+            sys.refresh_all();
+            let components = Components::new_with_refreshed_list();
+            let disks = Disks::new_with_refreshed_list();
+            Self {
+                sys: Mutex::new(sys),
+                components: Mutex::new(components),
+                disks: Mutex::new(disks),
+            }
+        })
+        .join()
+        .expect("Failed to initialize telemetry state")
     }
 }
 
