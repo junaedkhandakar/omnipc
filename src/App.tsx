@@ -84,7 +84,7 @@ function App() {
   }, [fetchVolumes]);
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#090A0F] text-zinc-100">
+    <div className="omni-ambient-bg flex h-screen w-screen gap-4 overflow-hidden p-3.5 text-zinc-100">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -92,36 +92,35 @@ function App() {
         hostname={telemetry?.hostname ?? ""}
       />
 
-      <main className="flex-1 overflow-y-auto p-6">
-        <header className="mb-5 flex items-center justify-between">
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight text-white">
-              {activeTab === "overview" && "PC Health & Telemetry"}
-              {activeTab === "analyzer" && "Disk Analyzer & SMART Health"}
-              {activeTab === "partitions" && "Partitions & Volume Manager"}
-              {activeTab === "processes" && "Process Monitor"}
-              {activeTab === "startup" && "Startup Apps & Services"}
-              {activeTab === "apps" && "Apps & Winget Updater"}
-              {activeTab === "toolkit" && "System Toolkit & Network"}
-            </h1>
-            <p className="text-xs text-zinc-500">
-              {activeTab === "overview" &&
-                "Real-time processor, memory, GPU, network, and storage diagnostics"}
-              {activeTab === "analyzer" &&
-                "Parallel space map, Duplicate Finder, Speed Benchmark & SMART"}
-              {activeTab === "partitions" &&
-                "Inspect physical disk layouts and manage volumes with UAC safety"}
-              {activeTab === "processes" &&
-                "Monitor active Windows processes and memory consumption"}
-              {activeTab === "startup" &&
-                "Toggle user startup programs and inspect Windows background services"}
-              {activeTab === "apps" &&
-                "Manage installed software and update outdated packages via winget"}
-              {activeTab === "toolkit" &&
-                "Game Boost, DNS benchmark, active TCP ports, and diagnostic export"}
-            </p>
-          </div>
-        </header>
+      <main className="flex-1 overflow-y-auto pr-1">
+        {activeTab !== "overview" && (
+          <header className="mb-4 flex items-center justify-between px-1 pt-1">
+            <div>
+              <h1 className="text-lg font-semibold tracking-tight text-white">
+                {activeTab === "analyzer" && "Disk Analyzer & SMART Health"}
+                {activeTab === "partitions" && "Partitions & Volume Manager"}
+                {activeTab === "processes" && "Process Monitor"}
+                {activeTab === "startup" && "Startup Apps & Services"}
+                {activeTab === "apps" && "Apps & Winget Updater"}
+                {activeTab === "toolkit" && "System Toolkit & Network"}
+              </h1>
+              <p className="text-xs text-zinc-400">
+                {activeTab === "analyzer" &&
+                  "Parallel space map, Duplicate Finder, Speed Benchmark & SMART"}
+                {activeTab === "partitions" &&
+                  "Inspect physical disk layouts and manage volumes with UAC safety"}
+                {activeTab === "processes" &&
+                  "Monitor active Windows processes and memory consumption"}
+                {activeTab === "startup" &&
+                  "Toggle user startup programs and inspect Windows background services"}
+                {activeTab === "apps" &&
+                  "Manage installed software and update outdated packages via winget"}
+                {activeTab === "toolkit" &&
+                  "Game Boost, DNS benchmark, active TCP ports, and diagnostic export"}
+              </p>
+            </div>
+          </header>
+        )}
 
         <Suspense
           fallback={

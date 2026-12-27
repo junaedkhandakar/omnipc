@@ -7,7 +7,6 @@ import {
   PieChart,
   Power,
   ShieldCheck,
-  Sparkles,
   Wrench,
 } from "lucide-react";
 import type { TabId } from "../types/omnipc";
@@ -19,49 +18,18 @@ interface SidebarProps {
   hostname: string;
 }
 
-const NAV_ITEMS: { id: TabId; label: string; subtitle: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  {
-    id: "overview",
-    label: "PC Health",
-    subtitle: "CPU, RAM & Telemetry",
-    icon: Activity,
-  },
-  {
-    id: "analyzer",
-    label: "Disk Analyzer",
-    subtitle: "Treemap, Sunburst & SMART",
-    icon: PieChart,
-  },
-  {
-    id: "partitions",
-    label: "Partitions",
-    subtitle: "Volumes & UAC Manager",
-    icon: HardDrive,
-  },
-  {
-    id: "processes",
-    label: "Processes",
-    subtitle: "Live Tasks & Memory",
-    icon: Cpu,
-  },
-  {
-    id: "startup",
-    label: "Startup & Services",
-    subtitle: "Boot Apps & Services",
-    icon: Power,
-  },
-  {
-    id: "apps",
-    label: "Apps & Updates",
-    subtitle: "Uninstaller & Winget",
-    icon: Package,
-  },
-  {
-    id: "toolkit",
-    label: "System Toolkit",
-    subtitle: "Ports, DNS & Tweaks",
-    icon: Wrench,
-  },
+const NAV_ITEMS: {
+  id: TabId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: "overview", label: "PC Health", icon: Activity },
+  { id: "analyzer", label: "Disk Analyzer", icon: PieChart },
+  { id: "partitions", label: "Partitions", icon: HardDrive },
+  { id: "processes", label: "Processes", icon: Cpu },
+  { id: "startup", label: "Startup & Services", icon: Power },
+  { id: "apps", label: "Apps & Updates", icon: Package },
+  { id: "toolkit", label: "System Toolkit", icon: Wrench },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -74,87 +42,65 @@ export const Sidebar: React.FC<SidebarProps> = ({
     healthScore === null
       ? "text-zinc-400"
       : healthScore >= 80
-      ? "text-emerald-400"
+      ? "text-blue-300"
       : healthScore >= 55
-      ? "text-amber-400"
+      ? "text-amber-300"
       : "text-rose-400";
 
   return (
-    <aside className="flex h-full w-60 shrink-0 flex-col border-r border-white/[0.06] bg-[#0C0E14] px-3 py-4 select-none">
-      {/* Brand Header */}
-      <div className="mb-6 flex items-center gap-3 px-2">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400/20 to-sky-500/10 ring-1 ring-cyan-400/30 shadow-[0_0_20px_rgba(34,211,238,0.15)]">
-          <ShieldCheck className="h-5 w-5 text-cyan-400" />
+    <aside className="glass-card flex h-full w-[74px] shrink-0 flex-col items-center justify-between rounded-[24px] py-4 select-none">
+      {/* Top Brand Icon */}
+      <div className="flex flex-col items-center gap-4">
+        <div
+          title={`OmniPC • ${hostname || "Windows"}`}
+          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500/30 to-indigo-500/15 ring-1 ring-blue-400/35 shadow-[0_0_24px_rgba(59,130,246,0.3)]"
+        >
+          <ShieldCheck className="h-5 w-5 text-blue-300" />
         </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="text-base font-semibold tracking-tight text-white">
-              OmniPC
-            </span>
-            <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-medium text-cyan-300 ring-1 ring-cyan-400/20">
-              v0.1
-            </span>
-          </div>
-          <p className="truncate text-[11px] text-zinc-500">
-            {hostname || "Windows Workstation"}
-          </p>
-        </div>
+
+        {/* Navigation Icons */}
+        <nav className="mt-2 flex flex-col items-center gap-2">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => onSelectTab(item.id)}
+                title={item.label}
+                className={`group relative flex h-11 w-11 items-center justify-center rounded-2xl transition-all duration-200 ${
+                  isActive
+                    ? "bg-gradient-to-br from-blue-500/35 to-blue-600/20 text-white ring-1 ring-blue-400/45 shadow-[0_0_20px_rgba(59,130,246,0.35)]"
+                    : "text-zinc-400 hover:bg-white/[0.07] hover:text-zinc-100"
+                }`}
+              >
+                <Icon
+                  className={`h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105 ${
+                    isActive ? "text-blue-200" : ""
+                  }`}
+                />
+                {/* Tooltip */}
+                <span className="pointer-events-none absolute left-14 z-50 whitespace-nowrap rounded-xl border border-white/10 bg-[#0B1120]/95 px-2.5 py-1 text-[11px] font-medium text-zinc-100 opacity-0 shadow-xl backdrop-blur-md transition-opacity group-hover:opacity-100">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
       </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 space-y-1">
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              onClick={() => onSelectTab(item.id)}
-              className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all ${
-                isActive
-                  ? "bg-cyan-500/12 text-white ring-1 ring-cyan-400/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
-                  : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200"
-              }`}
-            >
-              <Icon
-                className={`h-4 w-4 shrink-0 transition-colors ${
-                  isActive ? "text-cyan-400" : "text-zinc-500 group-hover:text-zinc-300"
-                }`}
-              />
-              <div className="min-w-0">
-                <div className="text-sm font-medium leading-tight">{item.label}</div>
-                <div className="truncate text-[11px] text-zinc-500">{item.subtitle}</div>
-              </div>
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* Bottom Status & Omni Suite Badge */}
-      <div className="mt-4 space-y-2 border-t border-white/[0.06] pt-3">
-        <div className="flex items-center justify-between rounded-xl bg-[#11131B] px-3 py-2.5 ring-1 ring-white/[0.05]">
-          <div>
-            <div className="text-[11px] text-zinc-500">System Health</div>
-            <div className={`text-sm font-semibold tabular-nums ${scoreColor}`}>
-              {healthScore !== null ? `${healthScore} / 100` : "Measuring..."}
-            </div>
-          </div>
-          <span
-            className={`h-2.5 w-2.5 rounded-full ${
-              healthScore === null
-                ? "bg-zinc-600"
-                : healthScore >= 80
-                ? "bg-emerald-400 shadow-[0_0_8px_#34d399]"
-                : healthScore >= 55
-                ? "bg-amber-400 shadow-[0_0_8px_#fbbf24]"
-                : "bg-rose-400 shadow-[0_0_8px_#fb7185]"
-            }`}
-          />
-        </div>
-
-        <div className="flex items-center gap-2 px-2 py-1 text-[11px] text-zinc-500">
-          <Sparkles className="h-3.5 w-3.5 text-cyan-400/70" />
-          <span>Omni Suite • Lightweight Core</span>
+      {/* Bottom Mini Health Indicator */}
+      <div className="flex flex-col items-center gap-2">
+        <div
+          title={`System Health: ${healthScore ?? "—"}%`}
+          className="flex flex-col items-center rounded-2xl bg-white/[0.04] px-2.5 py-2 ring-1 ring-white/[0.07]"
+        >
+          <span className={`text-xs font-bold tabular-nums ${scoreColor}`}>
+            {healthScore !== null ? `${healthScore}%` : "—"}
+          </span>
+          <span className="text-[9px] uppercase tracking-wider text-zinc-500">
+            Core
+          </span>
         </div>
       </div>
     </aside>
