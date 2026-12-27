@@ -38,28 +38,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
   healthScore,
   hostname,
 }) => {
-  const scoreColor =
-    healthScore === null
-      ? "text-zinc-400"
-      : healthScore >= 80
-      ? "text-blue-300"
-      : healthScore >= 55
-      ? "text-amber-300"
-      : "text-rose-400";
-
   return (
-    <aside className="glass-card flex h-full w-[74px] shrink-0 flex-col items-center justify-between rounded-[24px] py-4 select-none">
-      {/* Top Brand Icon */}
-      <div className="flex flex-col items-center gap-4">
-        <div
-          title={`OmniPC • ${hostname || "Windows"}`}
-          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500/30 to-indigo-500/15 ring-1 ring-blue-400/35 shadow-[0_0_24px_rgba(59,130,246,0.3)]"
-        >
-          <ShieldCheck className="h-5 w-5 text-blue-300" />
+    <aside className="flex h-full w-56 shrink-0 flex-col justify-between border-r border-white/[0.06] bg-[#0d0e13] px-3 py-4 select-none">
+      <div>
+        {/* Brand */}
+        <div className="mb-6 flex items-center gap-2.5 px-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#38BDF8]/15 text-[#38BDF8]">
+            <ShieldCheck className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="text-sm font-semibold tracking-tight text-white">
+                OmniPC
+              </span>
+              <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-medium text-zinc-400">
+                v0.2
+              </span>
+            </div>
+            <p className="truncate text-[11px] text-zinc-500">
+              {hostname || "Workstation"}
+            </p>
+          </div>
         </div>
 
-        {/* Navigation Icons */}
-        <nav className="mt-2 flex flex-col items-center gap-2">
+        {/* Navigation */}
+        <nav className="space-y-0.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -67,40 +70,44 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 key={item.id}
                 onClick={() => onSelectTab(item.id)}
-                title={item.label}
-                className={`group relative flex h-11 w-11 items-center justify-center rounded-2xl transition-all duration-200 ${
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition-colors ${
                   isActive
-                    ? "bg-gradient-to-br from-blue-500/35 to-blue-600/20 text-white ring-1 ring-blue-400/45 shadow-[0_0_20px_rgba(59,130,246,0.35)]"
-                    : "text-zinc-400 hover:bg-white/[0.07] hover:text-zinc-100"
+                    ? "bg-[#38BDF8]/12 text-[#38BDF8]"
+                    : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100"
                 }`}
               >
                 <Icon
-                  className={`h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105 ${
-                    isActive ? "text-blue-200" : ""
+                  className={`h-4 w-4 shrink-0 ${
+                    isActive ? "text-[#38BDF8]" : "text-zinc-500"
                   }`}
                 />
-                {/* Tooltip */}
-                <span className="pointer-events-none absolute left-14 z-50 whitespace-nowrap rounded-xl border border-white/10 bg-[#0B1120]/95 px-2.5 py-1 text-[11px] font-medium text-zinc-100 opacity-0 shadow-xl backdrop-blur-md transition-opacity group-hover:opacity-100">
-                  {item.label}
-                </span>
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}
         </nav>
       </div>
 
-      {/* Bottom Mini Health Indicator */}
-      <div className="flex flex-col items-center gap-2">
-        <div
-          title={`System Health: ${healthScore ?? "—"}%`}
-          className="flex flex-col items-center rounded-2xl bg-white/[0.04] px-2.5 py-2 ring-1 ring-white/[0.07]"
-        >
-          <span className={`text-xs font-bold tabular-nums ${scoreColor}`}>
-            {healthScore !== null ? `${healthScore}%` : "—"}
-          </span>
-          <span className="text-[9px] uppercase tracking-wider text-zinc-500">
-            Core
-          </span>
+      {/* Footer Health Status */}
+      <div className="border-t border-white/[0.06] pt-3">
+        <div className="flex items-center justify-between rounded-lg bg-[#12141a] px-3 py-2.5 border border-white/[0.06]">
+          <div>
+            <div className="text-[11px] text-zinc-500">Health Score</div>
+            <div className="text-sm font-semibold tabular-nums text-white">
+              {healthScore !== null ? `${healthScore} / 100` : "—"}
+            </div>
+          </div>
+          <span
+            className={`h-2 w-2 rounded-full ${
+              healthScore === null
+                ? "bg-zinc-600"
+                : healthScore >= 80
+                ? "bg-[#38BDF8]"
+                : healthScore >= 55
+                ? "bg-amber-400"
+                : "bg-rose-400"
+            }`}
+          />
         </div>
       </div>
     </aside>

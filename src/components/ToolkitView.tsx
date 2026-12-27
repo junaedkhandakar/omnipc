@@ -125,7 +125,7 @@ export const ToolkitView: React.FC = () => {
       )}
 
       {/* Hero Action Bar: Game Boost + Export Report */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-500/20 bg-gradient-to-r from-cyan-500/10 via-[#11131B] to-violet-500/10 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#12141a] p-4">
         <div>
           <h2 className="text-sm font-semibold text-white">
             Performance & Diagnostics
