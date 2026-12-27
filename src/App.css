@@ -2,13 +2,13 @@
 
 @layer base {
   :root {
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   body {
     font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-    background-color: #0a0b0e;
-    color: #f4f4f5;
+    background-color: #d5d6d2;
+    color: #1c1d1f;
     overflow: hidden;
   }
 
@@ -17,12 +17,84 @@
   }
 }
 
-.omni-surface {
-  background-color: #12141a;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+/* Tactile architectural stone surfaces */
+.stone-shell {
+  background-color: #e4e5e1;
+  border: 1px solid rgba(0, 0, 0, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 14px 34px rgba(0, 0, 0, 0.08);
 }
 
-/* Custom sleek dark scrollbar */
+.stone-card {
+  background-color: #ecece9;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    0 2px 6px rgba(0, 0, 0, 0.03);
+}
+
+.stone-active-pill {
+  background: linear-gradient(180deg, #f3f3f0 0%, #e5e6e2 100%);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 3px 10px rgba(0, 0, 0, 0.07);
+}
+
+/* Cohesive stone theme adapter for sub-views */
+.omni-stone-scope .bg-\[\#11131B\],
+.omni-stone-scope .bg-\[\#12141a\] {
+  background-color: #ecece9 !important;
+  border-color: rgba(0, 0, 0, 0.08) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 2px 6px rgba(0, 0, 0, 0.03);
+}
+
+.omni-stone-scope .bg-\[\#0D0F16\],
+.omni-stone-scope .bg-\[\#0E1017\],
+.omni-stone-scope .bg-\[\#090A0F\],
+.omni-stone-scope .bg-\[\#171a22\] {
+  background-color: #e0e1dd !important;
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+
+.omni-stone-scope .text-white,
+.omni-stone-scope .text-zinc-100,
+.omni-stone-scope .text-zinc-200 {
+  color: #1c1d1f !important;
+}
+
+.omni-stone-scope .text-zinc-300 {
+  color: #36383c !important;
+}
+
+.omni-stone-scope .text-zinc-400,
+.omni-stone-scope .text-zinc-500 {
+  color: #6b6d72 !important;
+}
+
+.omni-stone-scope .text-cyan-300,
+.omni-stone-scope .text-cyan-400 {
+  color: #0f172a !important;
+}
+
+.omni-stone-scope .bg-cyan-500 {
+  background-color: #1c1d1f !important;
+  color: #f4f4f2 !important;
+}
+
+.omni-stone-scope .border-white\/\[0\.06\],
+.omni-stone-scope .border-white\/\[0\.08\],
+.omni-stone-scope .border-white\/\[0\.07\],
+.omni-stone-scope .border-white\/10 {
+  border-color: rgba(0, 0, 0, 0.09) !important;
+}
+
+.omni-stone-scope .divide-white\/\[0\.04\] > :not(:last-child) {
+  border-color: rgba(0, 0, 0, 0.06) !important;
+}
+
+/* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -33,10 +105,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.16);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(56, 189, 248, 0.45);
+  background: rgba(0, 0, 0, 0.28);
 }

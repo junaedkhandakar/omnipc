@@ -84,19 +84,20 @@ function App() {
   }, [fetchVolumes]);
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#0a0b0e] text-zinc-100">
+    <div className="flex h-screen w-screen gap-3 overflow-hidden bg-[#D5D6D2] p-3 text-[#1C1D1F]">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         healthScore={telemetry?.health_score ?? null}
         hostname={telemetry?.hostname ?? ""}
+        volumeCount={volumes.length}
       />
 
-      <main className="flex-1 overflow-y-auto p-6">
-        <header className="mb-5 flex items-center justify-between">
+      <main className="stone-shell omni-stone-scope flex-1 overflow-y-auto rounded-2xl p-6">
+        <header className="mb-5 flex items-center justify-between border-b border-black/[0.07] pb-4">
           <div>
-            <h1 className="text-base font-semibold tracking-tight text-white">
-              {activeTab === "overview" && "System Overview"}
+            <h1 className="text-xl font-semibold tracking-tight text-[#1C1D1F]">
+              {activeTab === "overview" && "Dashboard"}
               {activeTab === "analyzer" && "Disk Analyzer & SMART Health"}
               {activeTab === "partitions" && "Partitions & Volume Manager"}
               {activeTab === "processes" && "Process Monitor"}
@@ -104,9 +105,9 @@ function App() {
               {activeTab === "apps" && "Apps & Winget Updater"}
               {activeTab === "toolkit" && "System Toolkit & Network"}
             </h1>
-            <p className="text-xs text-zinc-500">
+            <p className="mt-0.5 text-xs text-[#6B6D72]">
               {activeTab === "overview" &&
-                "Real-time processor, memory, GPU, network, and storage diagnostics"}
+                "Live System Health, Processor, Memory & Storage Diagnostics"}
               {activeTab === "analyzer" &&
                 "Parallel space map, Duplicate Finder, Speed Benchmark & SMART"}
               {activeTab === "partitions" &&
