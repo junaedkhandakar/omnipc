@@ -748,7 +748,7 @@ export const DiskAnalyzerView: React.FC<DiskAnalyzerViewProps> = ({
                             <text
                               x={r.x + 8}
                               y={r.y + 19}
-                              fill="#1c1d1f"
+                              fill="#f4f4f5"
                               fontSize="11"
                               fontWeight="600"
                             >
@@ -762,7 +762,7 @@ export const DiskAnalyzerView: React.FC<DiskAnalyzerViewProps> = ({
                             <text
                               x={r.x + 8}
                               y={r.y + 34}
-                              fill="#525459"
+                              fill="#a1a1aa"
                               fontSize="10"
                             >
                               {formatBytes(r.node.size_bytes)}
@@ -781,8 +781,8 @@ export const DiskAnalyzerView: React.FC<DiskAnalyzerViewProps> = ({
                         key={seg.node.path + idx}
                         d={seg.d}
                         fill={seg.color}
-                        fillOpacity={0.82}
-                        stroke="#dfe0dc"
+                        fillOpacity={0.78}
+                        stroke="#090A0F"
                         strokeWidth="1.5"
                         className="cursor-pointer transition-opacity hover:opacity-100"
                         onMouseEnter={() => setHoveredNode(seg.node)}
@@ -798,7 +798,7 @@ export const DiskAnalyzerView: React.FC<DiskAnalyzerViewProps> = ({
                       x="160"
                       y="156"
                       textAnchor="middle"
-                      fill="#1c1d1f"
+                      fill="#f4f4f5"
                       fontSize="13"
                       fontWeight="700"
                     >
@@ -808,7 +808,7 @@ export const DiskAnalyzerView: React.FC<DiskAnalyzerViewProps> = ({
                       x="160"
                       y="174"
                       textAnchor="middle"
-                      fill="#6b6d72"
+                      fill="#71717a"
                       fontSize="10"
                     >
                       {currentNode.file_count.toLocaleString()} files

@@ -71,23 +71,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
   volumeCount,
 }) => {
   return (
-    <aside className="stone-shell flex h-full w-60 shrink-0 flex-col justify-between rounded-2xl px-3.5 py-4 select-none">
+    <aside className="dark-glass-panel flex h-full w-56 shrink-0 flex-col justify-between rounded-2xl px-3 py-4 select-none">
       <div className="space-y-5 overflow-y-auto">
-        {/* Clean Single Header */}
-        <div className="flex items-center gap-3 px-1.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#202124] text-white shadow-sm">
+        {/* Clean Brand Header */}
+        <div className="flex items-center gap-2.5 px-1.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white ring-1 ring-white/15">
             <ShieldCheck className="h-4 w-4" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="text-sm font-semibold tracking-tight text-[#1C1D1F]">
+              <span className="text-sm font-semibold tracking-tight text-white">
                 OmniPC
               </span>
-              <span className="rounded bg-black/[0.06] px-1.5 py-0.5 text-[10px] font-medium text-[#525459]">
+              <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-medium text-zinc-400">
                 v0.2
               </span>
             </div>
-            <div className="truncate text-[11px] text-[#6B6D72]">
+            <div className="truncate text-[11px] text-zinc-500">
               {hostname || "Workstation"}
             </div>
           </div>
@@ -95,8 +95,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Grouped Navigation */}
         {NAV_GROUPS.map((group) => (
-          <div key={group.heading} className="space-y-1">
-            <div className="px-2 text-[11px] font-medium text-[#7A7C81]">
+          <div key={group.heading} className="space-y-0.5">
+            <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
               {group.heading}
             </div>
             {group.items.map((item) => {
@@ -107,22 +107,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <button
                   key={item.id}
                   onClick={() => onSelectTab(item.id)}
-                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[13px] font-medium transition-all ${
+                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[13px] font-medium transition-colors ${
                     isActive
-                      ? "stone-active-pill text-[#1C1D1F]"
-                      : "text-[#484A4F] hover:bg-black/[0.045] hover:text-[#1C1D1F]"
+                      ? "bg-white/[0.1] text-white ring-1 ring-white/[0.12]"
+                      : "text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100"
                   }`}
                 >
                   <span className="flex items-center gap-2.5 truncate">
                     <Icon
                       className={`h-4 w-4 shrink-0 ${
-                        isActive ? "text-[#1C1D1F]" : "text-[#6B6D72]"
+                        isActive ? "text-white" : "text-zinc-500"
                       }`}
                     />
                     <span className="truncate">{item.label}</span>
                   </span>
                   {badgeText && (
-                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-black/[0.06] px-1.5 text-[10px] font-semibold tabular-nums text-[#484A4F]">
+                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white/[0.08] px-1.5 text-[10px] font-semibold tabular-nums text-zinc-300">
                       {badgeText}
                     </span>
                   )}
@@ -134,10 +134,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Bottom Summary */}
-      <div className="border-t border-black/[0.07] pt-3 px-1.5">
-        <div className="flex items-center justify-between text-[11px] text-[#6B6D72]">
+      <div className="border-t border-white/[0.07] px-1.5 pt-3">
+        <div className="flex items-center justify-between text-[11px] text-zinc-500">
           <span>System Health</span>
-          <span className="font-semibold tabular-nums text-[#1C1D1F]">
+          <span className="font-semibold tabular-nums text-zinc-200">
             {healthScore !== null ? `${healthScore}%` : "—"}
           </span>
         </div>

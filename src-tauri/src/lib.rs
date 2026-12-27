@@ -57,6 +57,12 @@ pub fn run() {
                 builder = builder.icon(icon.clone());
             }
             let _ = builder.build(app)?;
+
+            #[cfg(target_os = "windows")]
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = window_vibrancy::apply_acrylic(&w, Some((8, 9, 12, 200)));
+            }
+
             Ok(())
         })
         .on_window_event(|window, event| {

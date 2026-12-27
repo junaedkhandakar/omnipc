@@ -23,6 +23,7 @@ sysinfo = "0.33"
 rayon = "1.10"
 trash = "5"
 sha2 = "0.11"
+window-vibrancy = "0.8"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
