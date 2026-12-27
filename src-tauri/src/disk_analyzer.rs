@@ -506,6 +506,219 @@ pub fn reveal_in_explorer(path: String) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Debug, Serialize, Clone)]
+pub struct DuplicateGroup {
+    pub size_bytes: u64,
+    pub wasted_bytes: u64,
+    pub hash: String,
+    pub paths: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct DiskBenchmarkResult {
+    pub mount_point: String,
+    pub write_mb_s: f64,
+    pub read_mb_s: f64,
+    pub test_size_mb: u64,
+}
+
+fn collect_files_for_dups(dir: &Path, min_bytes: u64, out: &mut Vec<(u64, PathBuf)>) {
+    let entries = match fs::read_dir(dir) {
+        Ok(rd) => rd,
+        Err(_) => return,
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        let meta = match fs::symlink_metadata(&p) {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+        if is_reparse_point(&meta) {
+            continue;
+        }
+        if meta.is_dir() {
+            collect_files_for_dups(&p, min_bytes, out);
+        } else if meta.is_file() && meta.len() >= min_bytes {
+            out.push((meta.len(), p));
+        }
+    }
+}
+
+fn hash_file_sha256(path: &Path, partial_only: bool) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+
+    let mut file = fs::File::open(path).ok()?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 65536];
+    if partial_only {
+        let n = file.read(&mut buf[..4096]).ok()?;
+        hasher.update(&buf[..n]);
+    } else {
+        loop {
+            let n = file.read(&mut buf).ok()?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+        }
+    }
+    let digest = hasher.finalize();
+    Some(digest.iter().map(|b| format!("{:02x}", b)).collect())
+}
+
+#[tauri::command]
+pub async fn find_duplicates(
+    path: String,
+    min_size_mb: Option<u64>,
+) -> Result<Vec<DuplicateGroup>, String> {
+    let root = PathBuf::from(&path);
+    if !root.exists() {
+        return Err(format!("Path does not exist: {}", path));
+    }
+    let min_bytes = min_size_mb.unwrap_or(1).max(1) * 1024 * 1024;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut files = Vec::new();
+        collect_files_for_dups(&root, min_bytes, &mut files);
+
+        let mut by_size: HashMap<u64, Vec<PathBuf>> = HashMap::new();
+        for (sz, p) in files {
+            by_size.entry(sz).or_default().push(p);
+        }
+
+        let candidates: Vec<(u64, Vec<PathBuf>)> = by_size
+            .into_iter()
+            .filter(|(_, list)| list.len() >= 2)
+            .collect();
+
+        // Stage 1: partial 4KB hash in parallel
+        let partial_matches: Vec<(u64, Vec<PathBuf>)> = candidates
+            .into_par_iter()
+            .flat_map(|(sz, list)| {
+                let mut map: HashMap<String, Vec<PathBuf>> = HashMap::new();
+                for p in list {
+                    if let Some(h) = hash_file_sha256(&p, true) {
+                        map.entry(h).or_default().push(p);
+                    }
+                }
+                map.into_values()
+                    .filter(|v| v.len() >= 2)
+                    .map(|v| (sz, v))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+
+        // Stage 2: full SHA-256 hash in parallel
+        let mut groups: Vec<DuplicateGroup> = partial_matches
+            .into_par_iter()
+            .flat_map(|(sz, list)| {
+                let mut map: HashMap<String, Vec<String>> = HashMap::new();
+                for p in list {
+                    if let Some(h) = hash_file_sha256(&p, false) {
+                        map.entry(h)
+                            .or_default()
+                            .push(p.to_string_lossy().to_string());
+                    }
+                }
+                map.into_iter()
+                    .filter(|(_, v)| v.len() >= 2)
+                    .map(|(h, paths)| DuplicateGroup {
+                        size_bytes: sz,
+                        wasted_bytes: sz * ((paths.len() - 1) as u64),
+                        hash: h[..12].to_string(),
+                        paths,
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+
+        groups.sort_by(|a, b| b.wasted_bytes.cmp(&a.wasted_bytes));
+        groups.truncate(40);
+        Ok(groups)
+    })
+    .await
+    .map_err(|e| format!("Duplicate scan failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn benchmark_drive(mount_point: String) -> Result<DiskBenchmarkResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::{Read, Write};
+
+        let test_mb: u64 = 64;
+        let chunk = vec![0xA5u8; 1024 * 1024]; // 1 MB buffer
+        let temp_file = PathBuf::from(&mount_point).join(".omnipc_bench.tmp");
+
+        let write_start = Instant::now();
+        {
+            let mut f = fs::File::create(&temp_file)
+                .map_err(|e| format!("Cannot write benchmark file on {}: {}", mount_point, e))?;
+            for _ in 0..test_mb {
+                f.write_all(&chunk)
+                    .map_err(|e| format!("Write error: {}", e))?;
+            }
+            let _ = f.sync_all();
+        }
+        let write_secs = write_start.elapsed().as_secs_f64().max(0.001);
+
+        let read_start = Instant::now();
+        {
+            let mut f = fs::File::open(&temp_file)
+                .map_err(|e| format!("Read open error: {}", e))?;
+            let mut rbuf = vec![0u8; 1024 * 1024];
+            while f.read(&mut rbuf).unwrap_or(0) > 0 {}
+        }
+        let read_secs = read_start.elapsed().as_secs_f64().max(0.001);
+
+        let _ = fs::remove_file(&temp_file);
+
+        Ok(DiskBenchmarkResult {
+            mount_point,
+            write_mb_s: (test_mb as f64) / write_secs,
+            read_mb_s: (test_mb as f64) / read_secs,
+            test_size_mb: test_mb,
+        })
+    })
+    .await
+    .map_err(|e| format!("Benchmark failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn trim_volume(drive_letter: String) -> Result<String, String> {
+    let letter = drive_letter
+        .trim()
+        .trim_end_matches('\\')
+        .trim_end_matches(':')
+        .to_uppercase();
+    if letter.len() != 1 || !letter.chars().next().unwrap_or(' ').is_ascii_uppercase() {
+        return Err("Invalid drive letter.".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            let ps = format!(
+                "$p = Start-Process powershell -ArgumentList '-NoProfile','-Command','Optimize-Volume -DriveLetter {} -ReTrim -ErrorAction Stop' -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
+                letter
+            );
+            let out = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("TRIM failed: {}", e))?;
+            if out.status.success() {
+                Ok(format!("SSD TRIM / Optimize completed on {}:", letter))
+            } else {
+                Err("TRIM cancelled or not supported on this drive type.".to_string())
+            }
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    Err("Not supported".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::categorize_extension;

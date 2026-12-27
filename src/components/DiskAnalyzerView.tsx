@@ -3,18 +3,23 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   ChevronRight,
+  Copy,
   FolderOpen,
+  Gauge,
   HardDrive,
   LayoutGrid,
   PieChart as PieChartIcon,
   Play,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import type {
+  DiskBenchmarkResult,
   DiskScanResult,
   DiskTreeNode,
+  DuplicateGroup,
   LogicalVolumeSummary,
   PhysicalDriveHealth,
   ScanProgress,
@@ -158,8 +163,58 @@ export const DiskAnalyzerView: React.FC<DiskAnalyzerViewProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const [viewMode, setViewMode] = useState<"treemap" | "sunburst">("treemap");
+  const [analyzerTab, setAnalyzerTab] = useState<
+    "spacemap" | "duplicates" | "benchmark"
+  >("spacemap");
+  const [duplicates, setDuplicates] = useState<DuplicateGroup[]>([]);
+  const [scanningDups, setScanningDups] = useState(false);
+  const [benchResult, setBenchResult] = useState<DiskBenchmarkResult | null>(null);
+  const [benching, setBenching] = useState(false);
+  const [trimMsg, setTrimMsg] = useState<string | null>(null);
   const [drillStack, setDrillStack] = useState<DiskTreeNode[]>([]);
   const [hoveredNode, setHoveredNode] = useState<DiskTreeNode | null>(null);
+
+  const handleFindDuplicates = async () => {
+    setScanningDups(true);
+    setError(null);
+    try {
+      const res = await invoke<DuplicateGroup[]>("find_duplicates", {
+        path: targetPath.trim(),
+        minSizeMb: 1,
+      });
+      setDuplicates(res);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setScanningDups(false);
+    }
+  };
+
+  const handleBenchmark = async (mount: string) => {
+    setBenching(true);
+    setError(null);
+    try {
+      const res = await invoke<DiskBenchmarkResult>("benchmark_drive", {
+        mountPoint: mount,
+      });
+      setBenchResult(res);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBenching(false);
+    }
+  };
+
+  const handleTrim = async (mount: string) => {
+    setTrimMsg(null);
+    setError(null);
+    try {
+      const msg = await invoke<string>("trim_volume", { driveLetter: mount });
+      setTrimMsg(msg);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
 
   useEffect(() => {
     if (!targetPath && volumes.length > 0) {
@@ -352,15 +407,56 @@ export const DiskAnalyzerView: React.FC<DiskAnalyzerViewProps> = ({
         )}
       </div>
 
-      {/* Scan Controls */}
-      <div className="rounded-2xl border border-white/[0.06] bg-[#11131B] p-4">
+      {/* Sub-mode switcher + Scan Controls */}
+      <div className="rounded-2xl border border-white/[0.06] bg-[#11131B] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex rounded-xl border border-white/[0.08] bg-[#0D0F16] p-0.5 text-xs">
+            <button
+              onClick={() => setAnalyzerTab("spacemap")}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition-colors ${
+                analyzerTab === "spacemap"
+                  ? "bg-cyan-500/20 text-cyan-300"
+                  : "text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              <PieChartIcon className="h-3.5 w-3.5" />
+              Space Map
+            </button>
+            <button
+              onClick={() => setAnalyzerTab("duplicates")}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition-colors ${
+                analyzerTab === "duplicates"
+                  ? "bg-cyan-500/20 text-cyan-300"
+                  : "text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Duplicate Finder
+            </button>
+            <button
+              onClick={() => setAnalyzerTab("benchmark")}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition-colors ${
+                analyzerTab === "benchmark"
+                  ? "bg-cyan-500/20 text-cyan-300"
+                  : "text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              <Gauge className="h-3.5 w-3.5" />
+              Benchmark & TRIM
+            </button>
+          </div>
+        </div>
+
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex flex-wrap gap-1.5">
             {volumes.map((v) => (
               <button
                 key={v.mount_point}
-                disabled={scanning}
-                onClick={() => handleScan(v.mount_point)}
+                disabled={scanning || scanningDups}
+                onClick={() => {
+                  setTargetPath(v.mount_point);
+                  if (analyzerTab === "spacemap") handleScan(v.mount_point);
+                }}
                 className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-all ${
                   targetPath === v.mount_point
                     ? "border-cyan-400/40 bg-cyan-500/15 text-cyan-200"
@@ -373,23 +469,36 @@ export const DiskAnalyzerView: React.FC<DiskAnalyzerViewProps> = ({
             ))}
           </div>
 
-          <div className="flex flex-1 min-w-[220px] items-center gap-2">
-            <input
-              type="text"
-              value={targetPath}
-              onChange={(e) => setTargetPath(e.target.value)}
-              placeholder="C:\Users\..."
-              className="flex-1 rounded-xl border border-white/[0.08] bg-[#0D0F16] px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-400/50 focus:outline-none"
-            />
-            <button
-              disabled={scanning}
-              onClick={() => handleScan()}
-              className="flex items-center gap-1.5 rounded-xl bg-cyan-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-cyan-400 disabled:opacity-50"
-            >
-              <Play className="h-3.5 w-3.5" />
-              {scanning ? "Scanning..." : "Analyze"}
-            </button>
-          </div>
+          {analyzerTab !== "benchmark" && (
+            <div className="flex flex-1 min-w-[220px] items-center gap-2">
+              <input
+                type="text"
+                value={targetPath}
+                onChange={(e) => setTargetPath(e.target.value)}
+                placeholder="C:\Users\..."
+                className="flex-1 rounded-xl border border-white/[0.08] bg-[#0D0F16] px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-400/50 focus:outline-none"
+              />
+              {analyzerTab === "spacemap" ? (
+                <button
+                  disabled={scanning}
+                  onClick={() => handleScan()}
+                  className="flex items-center gap-1.5 rounded-xl bg-cyan-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-cyan-400 disabled:opacity-50"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  {scanning ? "Scanning..." : "Analyze"}
+                </button>
+              ) : (
+                <button
+                  disabled={scanningDups}
+                  onClick={handleFindDuplicates}
+                  className="flex items-center gap-1.5 rounded-xl bg-cyan-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-cyan-400 disabled:opacity-50"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  {scanningDups ? "Hashing..." : "Find Duplicates (≥1 MB)"}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {scanning && progress && (
@@ -414,8 +523,142 @@ export const DiskAnalyzerView: React.FC<DiskAnalyzerViewProps> = ({
         )}
       </div>
 
-      {/* Visualization + Breakdown */}
-      {scanResult && currentNode ? (
+      {/* Visualization + Breakdown OR Duplicates OR Benchmark */}
+      {analyzerTab === "duplicates" ? (
+        <div className="rounded-2xl border border-white/[0.06] bg-[#11131B] p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-white">
+              Exact SHA-256 Duplicate Groups ({duplicates.length})
+            </h3>
+            <span className="text-xs text-cyan-300 tabular-nums">
+              Reclaimable:{" "}
+              {formatBytes(duplicates.reduce((s, g) => s + g.wasted_bytes, 0))}
+            </span>
+          </div>
+          {duplicates.length === 0 ? (
+            <div className="py-10 text-center text-xs text-zinc-500">
+              {scanningDups
+                ? "Scanning & hashing files in parallel..."
+                : "Select a folder/drive above and click Find Duplicates."}
+            </div>
+          ) : (
+            <div className="space-y-3 max-h-[420px] overflow-auto">
+              {duplicates.map((grp) => (
+                <div
+                  key={grp.hash + grp.size_bytes}
+                  className="rounded-xl border border-white/[0.06] bg-[#0D0F16] p-3 space-y-2"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-mono text-zinc-400">
+                      SHA-256: {grp.hash}… • {formatBytes(grp.size_bytes)} each
+                    </span>
+                    <span className="font-semibold text-amber-300 tabular-nums">
+                      {grp.paths.length} copies ({formatBytes(grp.wasted_bytes)}{" "}
+                      wasted)
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    {grp.paths.map((p, i) => (
+                      <div
+                        key={p}
+                        className="flex items-center justify-between gap-2 text-[11px]"
+                      >
+                        <span className="truncate text-zinc-300">{p}</span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            onClick={() => handleReveal(p)}
+                            className="rounded p-1 text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200"
+                            title="Reveal in Explorer"
+                          >
+                            <FolderOpen className="h-3.5 w-3.5" />
+                          </button>
+                          {i > 0 && (
+                            <button
+                              onClick={async () => {
+                                await handleTrashFile(p);
+                                setDuplicates((prev) =>
+                                  prev
+                                    .map((g) =>
+                                      g.hash === grp.hash
+                                        ? {
+                                            ...g,
+                                            paths: g.paths.filter((x) => x !== p),
+                                          }
+                                        : g
+                                    )
+                                    .filter((g) => g.paths.length >= 2)
+                                );
+                              }}
+                              className="rounded p-1 text-rose-400 hover:bg-rose-500/15"
+                              title="Move duplicate to Recycle Bin"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : analyzerTab === "benchmark" ? (
+        <div className="rounded-2xl border border-white/[0.06] bg-[#11131B] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-white">
+                Drive Speed Benchmark & SSD TRIM ({targetPath})
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Runs a 64 MB sequential read/write test or triggers Windows SSD
+                ReTrim optimization.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                disabled={benching}
+                onClick={() => handleBenchmark(targetPath)}
+                className="flex items-center gap-1.5 rounded-xl bg-cyan-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-cyan-400 disabled:opacity-50"
+              >
+                <Gauge className="h-3.5 w-3.5" />
+                {benching ? "Benchmarking..." : "Run 64 MB Benchmark"}
+              </button>
+              <button
+                onClick={() => handleTrim(targetPath)}
+                className="flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Optimize / TRIM SSD
+              </button>
+            </div>
+          </div>
+
+          {trimMsg && (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-300">
+              {trimMsg}
+            </div>
+          )}
+
+          {benchResult && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-white/[0.06] bg-[#0D0F16] p-4">
+                <div className="text-xs text-zinc-500">Sequential Read</div>
+                <div className="mt-1 text-2xl font-bold tabular-nums text-cyan-300">
+                  {benchResult.read_mb_s.toFixed(0)} MB/s
+                </div>
+              </div>
+              <div className="rounded-xl border border-white/[0.06] bg-[#0D0F16] p-4">
+                <div className="text-xs text-zinc-500">Sequential Write</div>
+                <div className="mt-1 text-2xl font-bold tabular-nums text-violet-300">
+                  {benchResult.write_mb_s.toFixed(0)} MB/s
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : scanResult && currentNode ? (
         <>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             {/* Treemap / Sunburst Panel */}
