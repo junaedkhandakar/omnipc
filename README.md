@@ -1,7 +1,23 @@
-# Tauri + React + Typescript
+# OmniPC
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+Lightweight, native Windows PC Manager built with **Tauri v2 (Rust + React/TypeScript + Tailwind CSS)**.
 
-## Recommended IDE Setup
+## Features
+- **System Overview**: Live CPU load, per-core activity, RAM/swap, battery/power, NVIDIA GPU telemetry, network throughput, and health score.
+- **Disk Analyzer**: Parallel Rust directory scanner with interactive Treemap & Sunburst views, SMART drive health, SHA-256 Duplicate File Finder, 64 MB Drive Benchmark, and SSD TRIM.
+- **Partitions & Volume Manager**: Visual disk/partition layout, online `C:` resize (`Resize-Partition` + `Get-PartitionSupportedSize`), rename, scan, Expert Mode, and UAC-elevated volume actions.
+- **Process Monitor**: Searchable live process table with CPU/RAM sorting and safe End Task confirmation.
+- **Startup & Services**: Toggle user startup apps and inspect Windows services.
+- **Apps & Winget Updater**: Installed software list with uninstaller and one-click `winget` package updates.
+- **System Toolkit**: Game Boost, DNS latency benchmark, active TCP port/connection monitor, and Markdown diagnostic report export.
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+## Development
+```bash
+npm install
+npm run tauri dev
+```
+
+## Build
+```bash
+npm run tauri build
+```
