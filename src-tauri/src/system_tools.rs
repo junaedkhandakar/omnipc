@@ -417,3 +417,381 @@ fn launch_tool(exe: &str, args: &[&str], label: &str) -> Result<String, String> 
         .map_err(|e| format!("Failed to open {}: {}", label, e))?;
     Ok(format!("Opened {}.", label))
 }
+
+#[derive(Debug, Serialize, Clone)]
+pub struct InstalledAppItem {
+    pub name: String,
+    pub version: String,
+    pub publisher: String,
+    pub size_kb: u64,
+    pub uninstall_string: String,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct WingetUpdateItem {
+    pub name: String,
+    pub id: String,
+    pub current_version: String,
+    pub available_version: String,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct TcpConnectionItem {
+    pub local_address: String,
+    pub local_port: u16,
+    pub remote_address: String,
+    pub remote_port: u16,
+    pub state: String,
+    pub pid: u32,
+    pub process_name: String,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct DnsBenchmarkItem {
+    pub provider: String,
+    pub ip: String,
+    pub latency_ms: Option<u64>,
+}
+
+#[tauri::command]
+pub async fn get_installed_apps() -> Result<Vec<InstalledAppItem>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            let script = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$paths = @(
+    'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+    'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+)
+$apps = Get-ItemProperty $paths | Where-Object { $_.DisplayName -and $_.UninstallString } |
+    Select-Object DisplayName, DisplayVersion, Publisher, EstimatedSize, UninstallString |
+    Sort-Object DisplayName -Unique
+$apps | ConvertTo-Json -Compress
+"#;
+            let output = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", script])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("Failed to query installed apps: {}", e))?;
+
+            let raw = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if raw.is_empty() {
+                return Ok(Vec::new());
+            }
+
+            #[derive(Deserialize)]
+            #[serde(rename_all = "PascalCase")]
+            struct PsApp {
+                display_name: Option<String>,
+                display_version: Option<String>,
+                publisher: Option<String>,
+                estimated_size: Option<u64>,
+                uninstall_string: Option<String>,
+            }
+
+            let list: Vec<PsApp> = if raw.starts_with('[') {
+                serde_json::from_str(&raw).map_err(|e| format!("Parse error: {}", e))?
+            } else {
+                vec![serde_json::from_str(&raw).map_err(|e| format!("Parse error: {}", e))?]
+            };
+
+            Ok(list
+                .into_iter()
+                .filter_map(|a| {
+                    Some(InstalledAppItem {
+                        name: a.display_name?,
+                        version: a.display_version.unwrap_or_else(|| "—".to_string()),
+                        publisher: a.publisher.unwrap_or_else(|| "—".to_string()),
+                        size_kb: a.estimated_size.unwrap_or(0),
+                        uninstall_string: a.uninstall_string?,
+                    })
+                })
+                .collect())
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    Ok(Vec::new())
+}
+
+#[tauri::command]
+pub async fn uninstall_app(uninstall_string: String) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let cmd = uninstall_string.trim().to_string();
+        if cmd.is_empty() {
+            return Err("No uninstaller command available.".to_string());
+        }
+        std::process::Command::new("cmd")
+            .args(["/C", &cmd])
+            .spawn()
+            .map_err(|e| format!("Failed to launch uninstaller: {}", e))?;
+        Ok("Launched application uninstaller.".to_string())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = uninstall_string;
+        Err("Not supported".to_string())
+    }
+}
+
+#[tauri::command]
+pub async fn check_winget_updates() -> Result<Vec<WingetUpdateItem>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            let out = std::process::Command::new("winget")
+                .args(["upgrade", "--accept-source-agreements"])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("winget not available: {}", e))?;
+
+            let text = String::from_utf8_lossy(&out.stdout);
+            let mut updates = Vec::new();
+            let mut past_sep = false;
+
+            for line in text.lines() {
+                let trimmed = line.trim();
+                if trimmed.starts_with("---") {
+                    past_sep = true;
+                    continue;
+                }
+                if !past_sep || trimmed.is_empty() {
+                    continue;
+                }
+                if trimmed.contains("upgrades available") || trimmed.starts_with("The following") {
+                    break;
+                }
+                // Split by 2+ spaces to parse fixed-width winget columns
+                let cols: Vec<&str> = trimmed
+                    .split("  ")
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                if cols.len() >= 4 {
+                    updates.push(WingetUpdateItem {
+                        name: cols[0].to_string(),
+                        id: cols[1].to_string(),
+                        current_version: cols[2].to_string(),
+                        available_version: cols[3].to_string(),
+                    });
+                }
+            }
+            Ok(updates)
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    Ok(Vec::new())
+}
+
+#[tauri::command]
+pub async fn upgrade_winget_app(id: String) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            let out = std::process::Command::new("winget")
+                .args([
+                    "upgrade",
+                    "--id",
+                    &id,
+                    "--silent",
+                    "--accept-package-agreements",
+                    "--accept-source-agreements",
+                ])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("Failed to run winget: {}", e))?;
+            if out.status.success() {
+                Ok(format!("Updated {} successfully.", id))
+            } else {
+                Err(format!(
+                    "winget upgrade returned an error for {}. Some apps require closing first.",
+                    id
+                ))
+            }
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = id;
+        Err("Not supported".to_string())
+    }
+}
+
+#[tauri::command]
+pub async fn get_active_connections() -> Result<Vec<TcpConnectionItem>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            let script = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$procs = @{}
+Get-Process | ForEach-Object { $procs[$_.Id] = $_.ProcessName }
+Get-NetTCPConnection | Where-Object { $_.State -in @('Listen', 'Established') } |
+    Select-Object -First 120 LocalAddress, LocalPort, RemoteAddress, RemotePort, @{N='State';E={[string]$_.State}}, @{N='Pid';E={[uint32]$_.OwningProcess}}, @{N='ProcessName';E={if ($procs[$_.OwningProcess]) { $procs[$_.OwningProcess] } else { 'System' }}} |
+    ConvertTo-Json -Compress
+"#;
+            let out = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", script])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("Failed to query TCP connections: {}", e))?;
+
+            let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if raw.is_empty() {
+                return Ok(Vec::new());
+            }
+
+            #[derive(Deserialize)]
+            #[serde(rename_all = "PascalCase")]
+            struct PsConn {
+                local_address: String,
+                local_port: u16,
+                remote_address: String,
+                remote_port: u16,
+                state: String,
+                pid: u32,
+                process_name: String,
+            }
+
+            let list: Vec<PsConn> = if raw.starts_with('[') {
+                serde_json::from_str(&raw).map_err(|e| format!("Parse error: {}", e))?
+            } else {
+                vec![serde_json::from_str(&raw).map_err(|e| format!("Parse error: {}", e))?]
+            };
+
+            Ok(list
+                .into_iter()
+                .map(|c| TcpConnectionItem {
+                    local_address: c.local_address,
+                    local_port: c.local_port,
+                    remote_address: c.remote_address,
+                    remote_port: c.remote_port,
+                    state: c.state,
+                    pid: c.pid,
+                    process_name: c.process_name,
+                })
+                .collect())
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    Ok(Vec::new())
+}
+
+#[tauri::command]
+pub async fn benchmark_dns() -> Result<Vec<DnsBenchmarkItem>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            let targets = [
+                ("Cloudflare", "1.1.1.1"),
+                ("Google DNS", "8.8.8.8"),
+                ("Quad9", "9.9.9.9"),
+            ];
+            let mut results = Vec::new();
+            for (provider, ip) in targets {
+                let out = std::process::Command::new("ping")
+                    .args(["-n", "2", "-w", "1000", ip])
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .output()
+                    .ok();
+                let latency_ms = out.and_then(|o| {
+                    let s = String::from_utf8_lossy(&o.stdout);
+                    s.lines()
+                        .find(|l| l.contains("Average ="))
+                        .and_then(|l| l.split("Average =").nth(1))
+                        .and_then(|v| v.trim().trim_end_matches("ms").trim().parse::<u64>().ok())
+                });
+                results.push(DnsBenchmarkItem {
+                    provider: provider.to_string(),
+                    ip: ip.to_string(),
+                    latency_ms,
+                });
+            }
+            Ok(results)
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    Ok(Vec::new())
+}
+
+#[tauri::command]
+pub async fn run_game_boost() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            let power_msg =
+                set_power_plan("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", "High Performance")
+                    .unwrap_or_else(|_| "Power plan kept current".to_string());
+            let _ = std::process::Command::new("ipconfig")
+                .arg("/flushdns")
+                .creation_flags(CREATE_NO_WINDOW)
+                .output();
+            Ok(format!("Game Boost Active: {} • DNS flushed.", power_msg))
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    Err("Not supported".to_string())
+}
+
+#[tauri::command]
+pub async fn export_health_report() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            let desktop = std::env::var("USERPROFILE")
+                .map(|p| std::path::PathBuf::from(p).join("Desktop"))
+                .unwrap_or_else(|_| std::env::temp_dir());
+            let report_path = desktop.join("OmniPC_Report.md");
+
+            let script = r#"
+$cs = Get-CimInstance Win32_ComputerSystem
+$os = Get-CimInstance Win32_OperatingSystem
+$cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+$gpu = Get-CimInstance Win32_VideoController | Select-Object -First 1
+$disks = Get-PhysicalDisk | Select-Object FriendlyName, MediaType, BusType, HealthStatus, @{N='SizeGB';E={[math]::Round($_.Size/1GB,1)}}
+@"
+# OmniPC System Diagnostic Report
+Generated: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+
+## System
+- Hostname: $($env:COMPUTERNAME)
+- Model: $($cs.Manufacturer) $($cs.Model)
+- OS: $($os.Caption) ($($os.Version))
+- CPU: $($cpu.Name) ($($cpu.NumberOfLogicalProcessors) threads)
+- RAM: $([math]::Round($cs.TotalPhysicalMemory/1GB, 1)) GB
+- GPU: $($gpu.Name)
+
+## Physical Drives
+$($disks | ForEach-Object { "- $($_.FriendlyName) ($($_.BusType) $($_.MediaType), $($_.SizeGB) GB) — **$($_.HealthStatus)**" } | Out-String)
+"@
+"#;
+            let out = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", script])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("Failed to generate report: {}", e))?;
+
+            std::fs::write(&report_path, &out.stdout)
+                .map_err(|e| format!("Failed to write report: {}", e))?;
+            Ok(report_path.to_string_lossy().to_string())
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    Err("Not supported".to_string())
+}

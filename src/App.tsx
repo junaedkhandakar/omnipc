@@ -29,6 +29,11 @@ const StartupView = lazy(() =>
     default: m.StartupView,
   }))
 );
+const AppsView = lazy(() =>
+  import("./components/AppsView").then((m) => ({
+    default: m.AppsView,
+  }))
+);
 const ToolkitView = lazy(() =>
   import("./components/ToolkitView").then((m) => ({
     default: m.ToolkitView,
@@ -96,21 +101,24 @@ function App() {
               {activeTab === "partitions" && "Partitions & Volume Manager"}
               {activeTab === "processes" && "Process Monitor"}
               {activeTab === "startup" && "Startup Apps & Services"}
-              {activeTab === "toolkit" && "System Toolkit & Hardware"}
+              {activeTab === "apps" && "Apps & Winget Updater"}
+              {activeTab === "toolkit" && "System Toolkit & Network"}
             </h1>
             <p className="text-xs text-zinc-500">
               {activeTab === "overview" &&
-                "Real-time processor, memory, power, and storage diagnostics"}
+                "Real-time processor, memory, GPU, network, and storage diagnostics"}
               {activeTab === "analyzer" &&
-                "Parallel directory space mapping, Treemap/Sunburst & drive health"}
+                "Parallel space map, Duplicate Finder, Speed Benchmark & SMART"}
               {activeTab === "partitions" &&
                 "Inspect physical disk layouts and manage volumes with UAC safety"}
               {activeTab === "processes" &&
                 "Monitor active Windows processes and memory consumption"}
               {activeTab === "startup" &&
                 "Toggle user startup programs and inspect Windows background services"}
+              {activeTab === "apps" &&
+                "Manage installed software and update outdated packages via winget"}
               {activeTab === "toolkit" &&
-                "GPU & network diagnostics, power plans, and one-click Windows tweaks"}
+                "Game Boost, DNS benchmark, active TCP ports, and diagnostic export"}
             </p>
           </div>
         </header>
@@ -137,6 +145,7 @@ function App() {
           )}
           {activeTab === "processes" && <ProcessesView />}
           {activeTab === "startup" && <StartupView />}
+          {activeTab === "apps" && <AppsView />}
           {activeTab === "toolkit" && <ToolkitView />}
         </Suspense>
       </main>

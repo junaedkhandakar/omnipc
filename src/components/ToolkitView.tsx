@@ -3,28 +3,43 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   Activity,
   Cpu,
+  FileText,
+  Flame,
   Globe,
   HardDrive,
   MonitorCog,
+  Network,
   RefreshCw,
   RotateCw,
   Wifi,
   Zap,
 } from "lucide-react";
-import type { HardwareExtras } from "../types/omnipc";
+import type {
+  DnsBenchmarkItem,
+  HardwareExtras,
+  TcpConnectionItem,
+} from "../types/omnipc";
 
 export const ToolkitView: React.FC = () => {
   const [extras, setExtras] = useState<HardwareExtras | null>(null);
+  const [dnsResults, setDnsResults] = useState<DnsBenchmarkItem[]>([]);
+  const [connections, setConnections] = useState<TcpConnectionItem[]>([]);
+  const [connFilter, setConnFilter] = useState("");
   const [loading, setLoading] = useState(true);
+  const [benchingDns, setBenchingDns] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(
     null
   );
 
-  const loadExtras = async () => {
+  const loadAll = async () => {
     setLoading(true);
     try {
-      const data = await invoke<HardwareExtras>("get_hardware_extras");
-      setExtras(data);
+      const [hw, conns] = await Promise.all([
+        invoke<HardwareExtras>("get_hardware_extras"),
+        invoke<TcpConnectionItem[]>("get_active_connections"),
+      ]);
+      setExtras(hw);
+      setConnections(conns);
     } catch {
       // ignore
     } finally {
@@ -33,7 +48,7 @@ export const ToolkitView: React.FC = () => {
   };
 
   useEffect(() => {
-    loadExtras();
+    loadAll();
   }, []);
 
   const runTweak = async (tweakId: string) => {
@@ -41,12 +56,53 @@ export const ToolkitView: React.FC = () => {
       const msg = await invoke<string>("run_quick_tweak", { tweakId });
       setFeedback({ ok: true, msg });
       if (tweakId.startsWith("power_")) {
-        loadExtras();
+        loadAll();
       }
     } catch (e) {
       setFeedback({ ok: false, msg: String(e) });
     }
   };
+
+  const handleGameBoost = async () => {
+    try {
+      const msg = await invoke<string>("run_game_boost");
+      setFeedback({ ok: true, msg });
+      loadAll();
+    } catch (e) {
+      setFeedback({ ok: false, msg: String(e) });
+    }
+  };
+
+  const handleExportReport = async () => {
+    try {
+      const path = await invoke<string>("export_health_report");
+      setFeedback({ ok: true, msg: `Diagnostic report saved to ${path}` });
+    } catch (e) {
+      setFeedback({ ok: false, msg: String(e) });
+    }
+  };
+
+  const handleDnsBench = async () => {
+    setBenchingDns(true);
+    try {
+      const res = await invoke<DnsBenchmarkItem[]>("benchmark_dns");
+      setDnsResults(res);
+    } catch (e) {
+      setFeedback({ ok: false, msg: String(e) });
+    } finally {
+      setBenchingDns(false);
+    }
+  };
+
+  const filteredConns = connections.filter((c) => {
+    const q = connFilter.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      c.process_name.toLowerCase().includes(q) ||
+      String(c.local_port).includes(q) ||
+      c.remote_address.includes(q)
+    );
+  });
 
   return (
     <div className="space-y-5">
@@ -68,6 +124,35 @@ export const ToolkitView: React.FC = () => {
         </div>
       )}
 
+      {/* Hero Action Bar: Game Boost + Export Report */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-500/20 bg-gradient-to-r from-cyan-500/10 via-[#11131B] to-violet-500/10 p-4">
+        <div>
+          <h2 className="text-sm font-semibold text-white">
+            Performance & Diagnostics
+          </h2>
+          <p className="text-xs text-zinc-400">
+            1-click Game Boost or export a full hardware & SMART report to your
+            Desktop.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={handleGameBoost}
+            className="flex items-center gap-1.5 rounded-xl bg-cyan-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-cyan-400"
+          >
+            <Flame className="h-3.5 w-3.5" />
+            Game Boost
+          </button>
+          <button
+            onClick={handleExportReport}
+            className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0D0F16] px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.06]"
+          >
+            <FileText className="h-3.5 w-3.5 text-cyan-400" />
+            Export Report
+          </button>
+        </div>
+      </div>
+
       {/* Hardware Extras: GPU + Network */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-2xl border border-white/[0.06] bg-[#11131B] p-5 space-y-3">
@@ -79,7 +164,7 @@ export const ToolkitView: React.FC = () => {
               </h2>
             </div>
             <button
-              onClick={loadExtras}
+              onClick={loadAll}
               className="text-zinc-400 hover:text-zinc-200"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -109,11 +194,20 @@ export const ToolkitView: React.FC = () => {
         </div>
 
         <div className="rounded-2xl border border-white/[0.06] bg-[#11131B] p-5 space-y-3">
-          <div className="flex items-center gap-2">
-            <Wifi className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-sm font-semibold text-white">
-              Active Network Adapters
-            </h2>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Wifi className="h-4 w-4 text-emerald-400" />
+              <h2 className="text-sm font-semibold text-white">
+                Active Network & DNS Benchmark
+              </h2>
+            </div>
+            <button
+              disabled={benchingDns}
+              onClick={handleDnsBench}
+              className="rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-cyan-300 hover:bg-white/[0.05] disabled:opacity-50"
+            >
+              {benchingDns ? "Pinging..." : "Test DNS"}
+            </button>
           </div>
 
           {extras?.network_adapters.length ? (
@@ -134,8 +228,22 @@ export const ToolkitView: React.FC = () => {
               ))}
             </div>
           ) : (
-            <div className="text-xs text-zinc-500">
-              {loading ? "Scanning network adapters..." : "No active adapters"}
+            <div className="text-xs text-zinc-500">No active adapters</div>
+          )}
+
+          {dnsResults.length > 0 && (
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              {dnsResults.map((d) => (
+                <div
+                  key={d.ip}
+                  className="rounded-lg border border-white/[0.05] bg-[#0D0F16] p-2 text-center text-[11px]"
+                >
+                  <div className="font-medium text-zinc-300">{d.provider}</div>
+                  <div className="text-cyan-300 tabular-nums">
+                    {d.latency_ms !== null ? `${d.latency_ms} ms` : "Timeout"}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -150,7 +258,7 @@ export const ToolkitView: React.FC = () => {
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <button
             onClick={() => runTweak("flush_dns")}
             className="flex items-start gap-3 rounded-xl border border-white/[0.06] bg-[#0D0F16] p-3.5 text-left hover:border-cyan-400/30 hover:bg-white/[0.03]"
@@ -158,10 +266,10 @@ export const ToolkitView: React.FC = () => {
             <Globe className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" />
             <div>
               <div className="text-xs font-semibold text-zinc-100">
-                Flush DNS Cache
+                Flush DNS
               </div>
               <div className="mt-0.5 text-[11px] text-zinc-500">
-                Clear stale DNS entries (`ipconfig /flushdns`)
+                Clear DNS cache
               </div>
             </div>
           </button>
@@ -176,7 +284,7 @@ export const ToolkitView: React.FC = () => {
                 Restart Explorer
               </div>
               <div className="mt-0.5 text-[11px] text-zinc-500">
-                Fix frozen taskbar, tray, or File Explorer shell
+                Reload taskbar & shell
               </div>
             </div>
           </button>
@@ -188,10 +296,10 @@ export const ToolkitView: React.FC = () => {
             <Zap className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
             <div>
               <div className="text-xs font-semibold text-zinc-100">
-                High Performance Plan
+                High Performance
               </div>
               <div className="mt-0.5 text-[11px] text-zinc-500">
-                Maximize CPU boost & responsiveness
+                Unlock & activate
               </div>
             </div>
           </button>
@@ -203,13 +311,75 @@ export const ToolkitView: React.FC = () => {
             <Activity className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
             <div>
               <div className="text-xs font-semibold text-zinc-100">
-                Balanced Power Plan
+                Balanced Plan
               </div>
               <div className="mt-0.5 text-[11px] text-zinc-500">
-                Default adaptive power & performance
+                Adaptive battery
               </div>
             </div>
           </button>
+        </div>
+      </div>
+
+      {/* Active TCP Ports & Connections */}
+      <div className="rounded-2xl border border-white/[0.06] bg-[#11131B] p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Network className="h-4 w-4 text-cyan-400" />
+            <h2 className="text-sm font-semibold text-white">
+              Active TCP Ports & Connections ({filteredConns.length})
+            </h2>
+          </div>
+          <input
+            type="text"
+            value={connFilter}
+            onChange={(e) => setConnFilter(e.target.value)}
+            placeholder="Filter by process or port..."
+            className="rounded-xl border border-white/[0.08] bg-[#0D0F16] px-3 py-1 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-400/50 focus:outline-none"
+          />
+        </div>
+
+        <div className="max-h-60 overflow-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="sticky top-0 border-b border-white/[0.06] bg-[#11131B] text-zinc-500">
+              <tr>
+                <th className="py-2 pr-3 font-medium">Process</th>
+                <th className="py-2 px-3 font-medium">PID</th>
+                <th className="py-2 px-3 font-medium">Local</th>
+                <th className="py-2 px-3 font-medium">Remote</th>
+                <th className="py-2 pl-3 font-medium text-right">State</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/[0.04]">
+              {filteredConns.slice(0, 60).map((c, idx) => (
+                <tr key={idx} className="hover:bg-white/[0.02]">
+                  <td className="py-1.5 pr-3 font-medium text-zinc-200">
+                    {c.process_name}
+                  </td>
+                  <td className="py-1.5 px-3 tabular-nums text-zinc-400">
+                    {c.pid}
+                  </td>
+                  <td className="py-1.5 px-3 font-mono text-[11px] text-cyan-300">
+                    {c.local_address}:{c.local_port}
+                  </td>
+                  <td className="py-1.5 px-3 font-mono text-[11px] text-zinc-400">
+                    {c.remote_address}:{c.remote_port}
+                  </td>
+                  <td className="py-1.5 pl-3 text-right">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                        c.state === "Established"
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : "bg-zinc-800 text-zinc-400"
+                      }`}
+                    >
+                      {c.state}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 

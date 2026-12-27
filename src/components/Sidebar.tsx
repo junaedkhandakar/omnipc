@@ -3,6 +3,7 @@ import {
   Activity,
   Cpu,
   HardDrive,
+  Package,
   PieChart,
   Power,
   ShieldCheck,
@@ -50,9 +51,15 @@ const NAV_ITEMS: { id: TabId; label: string; subtitle: string; icon: React.Compo
     icon: Power,
   },
   {
+    id: "apps",
+    label: "Apps & Updates",
+    subtitle: "Uninstaller & Winget",
+    icon: Package,
+  },
+  {
     id: "toolkit",
     label: "System Toolkit",
-    subtitle: "GPU, Network & Tweaks",
+    subtitle: "Ports, DNS & Tweaks",
     icon: Wrench,
   },
 ];

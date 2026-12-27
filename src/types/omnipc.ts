@@ -4,7 +4,16 @@ export type TabId =
   | "partitions"
   | "processes"
   | "startup"
+  | "apps"
   | "toolkit";
+
+export interface GpuTelemetry {
+  name: string;
+  usage_percent: number | null;
+  temp_c: number | null;
+  vram_used_mb: number | null;
+  vram_total_mb: number | null;
+}
 
 export interface SystemTelemetry {
   hostname: string;
@@ -23,6 +32,9 @@ export interface SystemTelemetry {
   swap_total_bytes: number;
   swap_used_bytes: number;
   battery: BatteryInfo | null;
+  gpu: GpuTelemetry | null;
+  net_rx_bytes_per_sec: number;
+  net_tx_bytes_per_sec: number;
   health_score: number;
   health_notes: string[];
 }
@@ -166,4 +178,49 @@ export interface HardwareExtras {
   gpu_vram_mb: number | null;
   power_plan: string;
   network_adapters: NetworkAdapterInfo[];
+}
+
+export interface DuplicateGroup {
+  size_bytes: number;
+  wasted_bytes: number;
+  hash: string;
+  paths: string[];
+}
+
+export interface DiskBenchmarkResult {
+  mount_point: string;
+  write_mb_s: number;
+  read_mb_s: number;
+  test_size_mb: number;
+}
+
+export interface InstalledAppItem {
+  name: string;
+  version: string;
+  publisher: string;
+  size_kb: number;
+  uninstall_string: string;
+}
+
+export interface WingetUpdateItem {
+  name: string;
+  id: string;
+  current_version: string;
+  available_version: string;
+}
+
+export interface TcpConnectionItem {
+  local_address: string;
+  local_port: number;
+  remote_address: string;
+  remote_port: number;
+  state: string;
+  pid: number;
+  process_name: string;
+}
+
+export interface DnsBenchmarkItem {
+  provider: string;
+  ip: string;
+  latency_ms: number | null;
 }
