@@ -60,7 +60,7 @@ pub fn run() {
 
             #[cfg(target_os = "windows")]
             if let Some(w) = app.get_webview_window("main") {
-                let _ = window_vibrancy::apply_acrylic(&w, Some((8, 9, 12, 200)));
+                let _ = window_vibrancy::apply_acrylic(&w, Some((10, 10, 12, 205)));
             }
 
             Ok(())

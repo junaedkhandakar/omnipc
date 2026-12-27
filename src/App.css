@@ -27,7 +27,7 @@
 }
 
 .dark-glass-panel {
-  background-color: rgba(10, 11, 15, 0.58);
+  background-color: rgba(14, 14, 16, 0.56);
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
@@ -36,6 +36,46 @@
   background-color: rgba(255, 255, 255, 0.035);
   border: 1px solid rgba(255, 255, 255, 0.075);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Unify all sub-view boxes to seamless neutral translucent black (no blueish tint) */
+.bg-\[\#11131B\],
+.bg-\[\#12141a\],
+.bg-\[\#11131B\]\/60 {
+  background-color: rgba(255, 255, 255, 0.035) !important;
+  border-color: rgba(255, 255, 255, 0.075) !important;
+}
+
+.bg-\[\#0D0F16\],
+.bg-\[\#090A0F\],
+.bg-\[\#171a22\] {
+  background-color: rgba(255, 255, 255, 0.025) !important;
+  border-color: rgba(255, 255, 255, 0.07) !important;
+}
+
+thead.bg-\[\#0E1017\],
+thead.bg-\[\#11131B\],
+.bg-\[\#0E1017\] {
+  background-color: rgba(16, 16, 18, 0.92) !important;
+  border-color: rgba(255, 255, 255, 0.07) !important;
+}
+
+/* Seamless neutral active pills in sub-views */
+.bg-cyan-500\/15,
+.bg-cyan-500\/20 {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.text-cyan-200,
+.text-cyan-300 {
+  color: #f4f4f5 !important;
+}
+
+.border-cyan-400\/40,
+.border-cyan-400\/50,
+.ring-cyan-400\/25 {
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  --tw-ring-color: rgba(255, 255, 255, 0.14) !important;
 }
 
 /* Custom sleek dark scrollbar */
