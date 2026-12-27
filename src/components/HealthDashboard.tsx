@@ -1,13 +1,17 @@
 import React from "react";
 import {
   Activity,
+  ArrowDown,
+  ArrowUp,
   BatteryCharging,
   BatteryFull,
   Clock,
   Cpu,
+  Gamepad2,
   HardDrive,
   MemoryStick,
   Monitor,
+  Network,
   ShieldCheck,
   Thermometer,
 } from "lucide-react";
@@ -227,6 +231,76 @@ export const HealthDashboard: React.FC<HealthDashboardProps> = ({
             >
               Inspect processes →
             </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Live GPU & Network Strip */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="flex items-center justify-between rounded-2xl border border-white/[0.06] bg-[#11131B] px-5 py-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+              <Gamepad2 className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] text-zinc-500">Graphics (GPU)</div>
+              <div className="truncate text-xs font-semibold text-white">
+                {telemetry.gpu ? telemetry.gpu.name : "Integrated / Standard Display"}
+              </div>
+            </div>
+          </div>
+          {telemetry.gpu ? (
+            <div className="flex items-center gap-4 text-right text-xs tabular-nums shrink-0">
+              <div>
+                <div className="font-semibold text-emerald-400">
+                  {telemetry.gpu.usage_percent !== null
+                    ? `${telemetry.gpu.usage_percent.toFixed(0)}%`
+                    : "—"}
+                </div>
+                <div className="text-[10px] text-zinc-500">
+                  {telemetry.gpu.temp_c !== null
+                    ? `${telemetry.gpu.temp_c.toFixed(0)}°C`
+                    : "Temp —"}
+                </div>
+              </div>
+              <div>
+                <div className="font-medium text-zinc-200">
+                  {telemetry.gpu.vram_used_mb !== null &&
+                  telemetry.gpu.vram_total_mb !== null
+                    ? `${(telemetry.gpu.vram_used_mb / 1024).toFixed(1)} / ${(
+                        telemetry.gpu.vram_total_mb / 1024
+                      ).toFixed(1)} GB`
+                    : "VRAM —"}
+                </div>
+                <div className="text-[10px] text-zinc-500">VRAM</div>
+              </div>
+            </div>
+          ) : (
+            <span className="text-[11px] text-zinc-500">No NVIDIA sensor</span>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between rounded-2xl border border-white/[0.06] bg-[#11131B] px-5 py-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-400">
+              <Network className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="text-[11px] text-zinc-500">Network Throughput</div>
+              <div className="text-xs font-semibold text-white">
+                Live Interface I/O
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-5 text-xs tabular-nums">
+            <div className="flex items-center gap-1.5 text-cyan-300">
+              <ArrowDown className="h-3.5 w-3.5" />
+              <span>{formatBytes(telemetry.net_rx_bytes_per_sec)}/s</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-violet-300">
+              <ArrowUp className="h-3.5 w-3.5" />
+              <span>{formatBytes(telemetry.net_tx_bytes_per_sec)}/s</span>
+            </div>
           </div>
         </div>
       </div>

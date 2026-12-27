@@ -1,12 +1,28 @@
 use serde::Serialize;
 use std::sync::Mutex;
-use sysinfo::{Components, Disks, Pid, ProcessStatus, System};
+use std::time::Instant;
+use sysinfo::{Components, Disks, Networks, Pid, ProcessStatus, System};
+
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
+
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[derive(Debug, Serialize, Clone)]
 pub struct BatteryInfo {
     pub charge_percent: u8,
     pub is_charging: bool,
     pub status_text: String,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct GpuTelemetry {
+    pub name: String,
+    pub usage_percent: Option<f32>,
+    pub temp_c: Option<f32>,
+    pub vram_used_mb: Option<u64>,
+    pub vram_total_mb: Option<u64>,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -27,6 +43,9 @@ pub struct SystemTelemetry {
     pub swap_total_bytes: u64,
     pub swap_used_bytes: u64,
     pub battery: Option<BatteryInfo>,
+    pub gpu: Option<GpuTelemetry>,
+    pub net_rx_bytes_per_sec: u64,
+    pub net_tx_bytes_per_sec: u64,
     pub health_score: u8,
     pub health_notes: Vec<String>,
 }
@@ -45,6 +64,7 @@ pub struct TelemetryState {
     pub sys: Mutex<System>,
     pub components: Mutex<Components>,
     pub disks: Mutex<Disks>,
+    pub networks: Mutex<(Networks, Instant)>,
 }
 
 impl TelemetryState {
@@ -56,10 +76,12 @@ impl TelemetryState {
             sys.refresh_all();
             let components = Components::new_with_refreshed_list();
             let disks = Disks::new_with_refreshed_list();
+            let networks = Networks::new_with_refreshed_list();
             Self {
                 sys: Mutex::new(sys),
                 components: Mutex::new(components),
                 disks: Mutex::new(disks),
+                networks: Mutex::new((networks, Instant::now())),
             }
         })
         .join()
@@ -176,6 +198,42 @@ fn compute_health_score(
     (score.clamp(0.0, 100.0).round() as u8, notes)
 }
 
+#[cfg(target_os = "windows")]
+fn query_nvidia_gpu() -> Option<GpuTelemetry> {
+    let out = std::process::Command::new("nvidia-smi")
+        .args([
+            "--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total",
+            "--format=csv,noheader,nounits",
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let line = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .next()?
+        .trim()
+        .to_string();
+    let parts: Vec<&str> = line.split(',').map(|s| s.trim()).collect();
+    if parts.len() < 5 {
+        return None;
+    }
+    Some(GpuTelemetry {
+        name: parts[0].to_string(),
+        usage_percent: parts[1].parse::<f32>().ok(),
+        temp_c: parts[2].parse::<f32>().ok(),
+        vram_used_mb: parts[3].parse::<u64>().ok(),
+        vram_total_mb: parts[4].parse::<u64>().ok(),
+    })
+}
+
+#[cfg(not(target_os = "windows"))]
+fn query_nvidia_gpu() -> Option<GpuTelemetry> {
+    None
+}
+
 #[tauri::command]
 pub fn get_system_telemetry(state: tauri::State<TelemetryState>) -> SystemTelemetry {
     let mut sys = state.sys.lock().expect("telemetry mutex poisoned");
@@ -221,6 +279,18 @@ pub fn get_system_telemetry(state: tauri::State<TelemetryState>) -> SystemTeleme
         .map(|d| (d.available_space() as f32 / d.total_space() as f32) * 100.0)
         .min_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
 
+    let mut net_guard = state.networks.lock().expect("networks mutex poisoned");
+    let elapsed_secs = net_guard.1.elapsed().as_secs_f64().max(0.2);
+    net_guard.0.refresh(true);
+    net_guard.1 = Instant::now();
+    let (mut rx_total, mut tx_total) = (0u64, 0u64);
+    for (_iface, data) in net_guard.0.list() {
+        rx_total += data.received();
+        tx_total += data.transmitted();
+    }
+    let net_rx_bytes_per_sec = ((rx_total as f64) / elapsed_secs).round() as u64;
+    let net_tx_bytes_per_sec = ((tx_total as f64) / elapsed_secs).round() as u64;
+
     let (health_score, health_notes) =
         compute_health_score(cpu_usage, mem_used_pct, cpu_temp_c, min_free_pct);
 
@@ -241,6 +311,9 @@ pub fn get_system_telemetry(state: tauri::State<TelemetryState>) -> SystemTeleme
         swap_total_bytes: sys.total_swap(),
         swap_used_bytes: sys.used_swap(),
         battery: query_battery(),
+        gpu: query_nvidia_gpu(),
+        net_rx_bytes_per_sec,
+        net_tx_bytes_per_sec,
         health_score,
         health_notes,
     }
