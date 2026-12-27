@@ -36,15 +36,16 @@
 
 .stone-active-pill {
   background: linear-gradient(180deg, #f3f3f0 0%, #e5e6e2 100%);
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 1px solid rgba(0, 0, 0, 0.09);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.9),
     0 3px 10px rgba(0, 0, 0, 0.07);
 }
 
-/* Cohesive stone theme adapter for sub-views */
+/* Cohesive high-contrast stone theme adapter for sub-views */
 .omni-stone-scope .bg-\[\#11131B\],
-.omni-stone-scope .bg-\[\#12141a\] {
+.omni-stone-scope .bg-\[\#12141a\],
+.omni-stone-scope .bg-\[\#11131B\]\/60 {
   background-color: #ecece9 !important;
   border-color: rgba(0, 0, 0, 0.08) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 2px 6px rgba(0, 0, 0, 0.03);
@@ -54,8 +55,27 @@
 .omni-stone-scope .bg-\[\#0E1017\],
 .omni-stone-scope .bg-\[\#090A0F\],
 .omni-stone-scope .bg-\[\#171a22\] {
-  background-color: #e0e1dd !important;
+  background-color: #dfE0dc !important;
   border-color: rgba(0, 0, 0, 0.08) !important;
+}
+
+.omni-stone-scope .bg-zinc-800 {
+  background-color: rgba(0, 0, 0, 0.07) !important;
+  color: #484a4f !important;
+}
+
+.omni-stone-scope .bg-white\/\[0\.04\],
+.omni-stone-scope .bg-white\/\[0\.06\] {
+  background-color: rgba(0, 0, 0, 0.06) !important;
+}
+
+.omni-stone-scope .hover\:bg-white\/\[0\.05\]:hover,
+.omni-stone-scope .hover\:bg-white\/\[0\.06\]:hover,
+.omni-stone-scope .hover\:bg-white\/\[0\.04\]:hover,
+.omni-stone-scope .hover\:bg-white\/\[0\.03\]:hover,
+.omni-stone-scope .hover\:bg-white\/\[0\.025\]:hover,
+.omni-stone-scope .hover\:bg-white\/\[0\.02\]:hover {
+  background-color: rgba(0, 0, 0, 0.045) !important;
 }
 
 .omni-stone-scope .text-white,
@@ -64,28 +84,75 @@
   color: #1c1d1f !important;
 }
 
+.omni-stone-scope .hover\:text-white:hover,
+.omni-stone-scope .hover\:text-zinc-200:hover {
+  color: #1c1d1f !important;
+}
+
 .omni-stone-scope .text-zinc-300 {
   color: #36383c !important;
 }
 
 .omni-stone-scope .text-zinc-400,
-.omni-stone-scope .text-zinc-500 {
+.omni-stone-scope .text-zinc-500,
+.omni-stone-scope .text-zinc-600 {
   color: #6b6d72 !important;
 }
 
+/* Fix pale pastel status colors so they are crisp on light stone */
+.omni-stone-scope .text-cyan-200,
 .omni-stone-scope .text-cyan-300,
 .omni-stone-scope .text-cyan-400 {
-  color: #0f172a !important;
+  color: #1c1d1f !important;
 }
 
+.omni-stone-scope .text-emerald-300,
+.omni-stone-scope .text-emerald-400 {
+  color: #047857 !important;
+}
+
+.omni-stone-scope .text-amber-300,
+.omni-stone-scope .text-amber-400 {
+  color: #b45309 !important;
+}
+
+.omni-stone-scope .text-rose-200,
+.omni-stone-scope .text-rose-300,
+.omni-stone-scope .text-rose-400 {
+  color: #be123c !important;
+}
+
+.omni-stone-scope .text-violet-300,
+.omni-stone-scope .text-violet-400 {
+  color: #5b21b6 !important;
+}
+
+/* Solid dark primary buttons */
 .omni-stone-scope .bg-cyan-500 {
-  background-color: #1c1d1f !important;
-  color: #f4f4f2 !important;
+  background-color: #202124 !important;
+  color: #ffffff !important;
 }
 
+.omni-stone-scope .bg-cyan-500:hover {
+  background-color: #323438 !important;
+}
+
+.omni-stone-scope .bg-cyan-500\/15,
+.omni-stone-scope .bg-cyan-500\/20 {
+  background-color: rgba(28, 29, 31, 0.09) !important;
+}
+
+.omni-stone-scope .border-cyan-400\/40,
+.omni-stone-scope .border-cyan-400\/50,
+.omni-stone-scope .ring-cyan-400\/25 {
+  border-color: rgba(28, 29, 31, 0.25) !important;
+  --tw-ring-color: rgba(28, 29, 31, 0.2) !important;
+}
+
+.omni-stone-scope .border-white\/\[0\.05\],
 .omni-stone-scope .border-white\/\[0\.06\],
-.omni-stone-scope .border-white\/\[0\.08\],
 .omni-stone-scope .border-white\/\[0\.07\],
+.omni-stone-scope .border-white\/\[0\.08\],
 .omni-stone-scope .border-white\/10 {
   border-color: rgba(0, 0, 0, 0.09) !important;
 }
