@@ -262,9 +262,187 @@ pub async fn toggle_scheduled_task(
     }
 }
 
+#[derive(Debug, Serialize, Clone)]
+pub struct HostsEntry {
+    pub ip: String,
+    pub domain: String,
+}
+
+pub fn parse_wifi_profile_names(output: &str) -> Vec<String> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let trimmed = line.trim();
+            if trimmed.starts_with("All User Profile") {
+                trimmed
+                    .split_once(':')
+                    .map(|(_, val)| val.trim().to_string())
+                    .filter(|s| !s.is_empty())
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+pub fn validate_hosts_pair(ip: &str, domain: &str) -> Result<(String, String), String> {
+    let clean_ip = ip.trim().to_string();
+    let clean_dom = domain.trim().to_lowercase();
+    if clean_ip.parse::<std::net::IpAddr>().is_err() {
+        return Err(format!("Invalid IP address: {}", clean_ip));
+    }
+    if clean_dom.is_empty()
+        || !clean_dom
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    {
+        return Err(format!("Invalid domain name: {}", clean_dom));
+    }
+    Ok((clean_ip, clean_dom))
+}
+
+#[tauri::command]
+pub async fn get_wifi_profiles() -> Result<Vec<String>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            let out = std::process::Command::new("netsh")
+                .args(["wlan", "show", "profiles"])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("Failed to list Wi-Fi profiles: {}", e))?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            Ok(parse_wifi_profile_names(&text))
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    Ok(Vec::new())
+}
+
+#[tauri::command]
+pub async fn get_wifi_password(profile_name: String) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            let out = std::process::Command::new("netsh")
+                .args(["wlan", "show", "profile", &format!("name={}", profile_name), "key=clear"])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("Failed to inspect profile: {}", e))?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            for line in text.lines() {
+                let t = line.trim();
+                if t.starts_with("Key Content") {
+                    if let Some((_, val)) = t.split_once(':') {
+                        return Ok(val.trim().to_string());
+                    }
+                }
+            }
+            Ok("(Open network or no saved key)".to_string())
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = profile_name;
+        Err("Not supported".to_string())
+    }
+}
+
+#[tauri::command]
+pub async fn get_hosts_entries() -> Result<Vec<HostsEntry>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            let content = std::fs::read_to_string(r"C:\Windows\System32\drivers\etc\hosts")
+                .map_err(|e| format!("Cannot read hosts file: {}", e))?;
+            let mut entries = Vec::new();
+            for line in content.lines() {
+                let trimmed = line.trim();
+                if trimmed.is_empty() || trimmed.starts_with('#') {
+                    continue;
+                }
+                let mut parts = trimmed.split_whitespace();
+                if let (Some(ip), Some(domain)) = (parts.next(), parts.next()) {
+                    if !domain.starts_with('#') {
+                        entries.push(HostsEntry {
+                            ip: ip.to_string(),
+                            domain: domain.to_string(),
+                        });
+                    }
+                }
+            }
+            Ok(entries)
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    Ok(Vec::new())
+}
+
+#[tauri::command]
+pub async fn save_hosts_entry(
+    action: String,
+    ip: String,
+    domain: String,
+) -> Result<String, String> {
+    let (clean_ip, clean_dom) = validate_hosts_pair(&ip, &domain)?;
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            let hosts_path = r"C:\Windows\System32\drivers\etc\hosts";
+            let ps_inner = match action.as_str() {
+                "add" => format!(
+                    "Add-Content -Path '{}' -Value \"`r`n{} {}\" -ErrorAction Stop",
+                    hosts_path, clean_ip, clean_dom
+                ),
+                "remove" => format!(
+                    "$lines = Get-Content '{}' | Where-Object {{ $_ -notmatch '^\\s*{}\\s+{}(\\s|$)' }}; Set-Content -Path '{}' -Value $lines -ErrorAction Stop",
+                    hosts_path,
+                    clean_ip.replace('.', "\\."),
+                    clean_dom.replace('.', "\\."),
+                    hosts_path
+                ),
+                _ => return Err("Unsupported hosts action.".to_string()),
+            };
+
+            let launcher = format!(
+                "$p = Start-Process powershell -ArgumentList '-NoProfile','-Command','{}' -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
+                ps_inner.replace('\'', "''")
+            );
+            let out = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", &launcher])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("UAC cancelled or failed: {}", e))?;
+            if out.status.success() {
+                Ok(format!(
+                    "{} hosts entry '{} -> {}'.",
+                    if action == "add" { "Added" } else { "Removed" },
+                    clean_dom,
+                    clean_ip
+                ))
+            } else {
+                Err("UAC cancelled or failed while updating hosts file.".to_string())
+            }
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (action, clean_ip, clean_dom);
+        Err("Not supported".to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::sanitize_path_entry;
+    use super::{parse_wifi_profile_names, sanitize_path_entry, validate_hosts_pair};
 
     #[test]
     fn validates_path_entries() {
@@ -274,5 +452,17 @@ mod tests {
         );
         assert!(sanitize_path_entry("").is_err());
         assert!(sanitize_path_entry("C:\\a;C:\\b").is_err());
+    }
+
+    #[test]
+    fn parses_wifi_and_validates_hosts() {
+        let sample = "Profiles on interface Wi-Fi:\n    All User Profile     : HomeWiFi_5G\n    All User Profile     : OfficeNet\n";
+        assert_eq!(
+            parse_wifi_profile_names(sample),
+            vec!["HomeWiFi_5G".to_string(), "OfficeNet".to_string()]
+        );
+        assert!(validate_hosts_pair("127.0.0.1", "dev.local").is_ok());
+        assert!(validate_hosts_pair("not-an-ip", "dev.local").is_err());
+        assert!(validate_hosts_pair("127.0.0.1", "bad domain!").is_err());
     }
 }

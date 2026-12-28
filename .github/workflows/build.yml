@@ -51,8 +51,8 @@ jobs:
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v0.2.{0}', github.run_number) }}
-          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('OmniPC {0}', github.ref_name) || format('OmniPC v0.2.{0}', github.run_number) }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v0.4.{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('OmniPC {0}', github.ref_name) || format('OmniPC v0.4.{0}', github.run_number) }}
           make_latest: true
           generate_release_notes: true
           files: src-tauri/target/release/omnipc.exe

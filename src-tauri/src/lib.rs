@@ -1,13 +1,15 @@
 mod disk_analyzer;
 mod partitions;
 mod power_tools;
+mod settings;
 mod system_tools;
 mod telemetry;
 
+use settings::SettingsState;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    Manager,
+    Manager, WindowEvent,
 };
 use telemetry::TelemetryState;
 
@@ -16,6 +18,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(TelemetryState::new())
+        .manage(SettingsState::load())
         .setup(|app| {
             let show_i = MenuItem::with_id(app, "show", "Open OmniPC", true, None::<&str>)?;
             let quit_i = MenuItem::with_id(app, "quit", "Quit OmniPC", true, None::<&str>)?;
@@ -61,16 +64,32 @@ pub fn run() {
 
             #[cfg(target_os = "windows")]
             if let Some(w) = app.get_webview_window("main") {
-                let _ = window_vibrancy::apply_acrylic(&w, Some((10, 10, 12, 205)));
+                let acrylic_on = app
+                    .state::<SettingsState>()
+                    .settings
+                    .lock()
+                    .map(|s| s.acrylic_enabled)
+                    .unwrap_or(true);
+                if acrylic_on {
+                    let _ = window_vibrancy::apply_acrylic(&w, Some((10, 10, 12, 205)));
+                }
             }
 
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Minimize to tray instead of closing when user clicks X? Keep standard close or hide:
-            // Standard close is expected unless user enables tray mode; let's keep close working normally,
-            // and minimize-to-tray available via tray icon.
-            let _ = (window, event);
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let hide_to_tray = window
+                    .state::<SettingsState>()
+                    .settings
+                    .lock()
+                    .map(|s| s.minimize_to_tray)
+                    .unwrap_or(false);
+                if hide_to_tray {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             telemetry::get_system_telemetry,
@@ -106,10 +125,22 @@ pub fn run() {
             system_tools::get_battery_health_report,
             system_tools::get_driver_issues_and_updates,
             system_tools::run_system_repair,
+            system_tools::get_critical_events,
+            system_tools::optimize_ram_working_sets,
+            system_tools::get_hardware_spec_sheet,
+            system_tools::create_restore_point,
             power_tools::get_env_path_entries,
             power_tools::update_user_path_entry,
             power_tools::get_scheduled_tasks,
             power_tools::toggle_scheduled_task,
+            power_tools::get_wifi_profiles,
+            power_tools::get_wifi_password,
+            power_tools::get_hosts_entries,
+            power_tools::save_hosts_entry,
+            settings::get_app_settings,
+            settings::save_app_settings,
+            settings::check_for_update,
+            settings::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

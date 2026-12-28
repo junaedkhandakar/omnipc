@@ -6,6 +6,7 @@ import {
   Package,
   PieChart,
   Power,
+  Settings,
   ShieldCheck,
   Terminal,
   Wrench,
@@ -18,6 +19,7 @@ interface SidebarProps {
   healthScore: number | null;
   hostname: string;
   volumeCount: number;
+  updateAvailable: boolean;
 }
 
 const NAV_GROUPS: {
@@ -26,7 +28,11 @@ const NAV_GROUPS: {
     id: TabId;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
-    badge?: (p: { healthScore: number | null; volumeCount: number }) => string | null;
+    badge?: (p: {
+      healthScore: number | null;
+      volumeCount: number;
+      updateAvailable: boolean;
+    }) => string | null;
   }[];
 }[] = [
   {
@@ -61,6 +67,12 @@ const NAV_GROUPS: {
       { id: "apps", label: "Apps & Updates", icon: Package },
       { id: "power", label: "Power Tools", icon: Terminal },
       { id: "toolkit", label: "System Toolkit", icon: Wrench },
+      {
+        id: "settings",
+        label: "Settings",
+        icon: Settings,
+        badge: ({ updateAvailable }) => (updateAvailable ? "New" : null),
+      },
     ],
   },
 ];
@@ -71,6 +83,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   healthScore,
   hostname,
   volumeCount,
+  updateAvailable,
 }) => {
   return (
     <aside className="dark-glass-panel flex h-full w-56 shrink-0 flex-col justify-between rounded-2xl px-3 py-4 select-none">
@@ -86,7 +99,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 OmniPC
               </span>
               <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-medium text-zinc-400">
-                v0.2
+                v0.4
               </span>
             </div>
             <div className="truncate text-[11px] text-zinc-500">
@@ -104,7 +117,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {group.items.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
-              const badgeText = item.badge?.({ healthScore, volumeCount });
+              const badgeText = item.badge?.({
+                healthScore,
+                volumeCount,
+                updateAvailable,
+              });
               return (
                 <button
                   key={item.id}

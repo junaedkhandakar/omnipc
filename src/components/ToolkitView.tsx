@@ -22,7 +22,9 @@ import type {
   BatteryHealthReport,
   DnsBenchmarkItem,
   HardwareExtras,
+  HardwareSpecSheet,
   SystemDiagnosticsBundle,
+  SystemEventItem,
   TcpConnectionItem,
 } from "../types/omnipc";
 
@@ -37,6 +39,8 @@ export const ToolkitView: React.FC = () => {
     null
   );
   const [sysDiag, setSysDiag] = useState<SystemDiagnosticsBundle | null>(null);
+  const [specSheet, setSpecSheet] = useState<HardwareSpecSheet | null>(null);
+  const [critEvents, setCritEvents] = useState<SystemEventItem[]>([]);
   const [repairBusy, setRepairBusy] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(
     null
@@ -45,20 +49,44 @@ export const ToolkitView: React.FC = () => {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [hw, conns, batt, diag] = await Promise.all([
+      const [hw, conns, batt, diag, specs, events] = await Promise.all([
         invoke<HardwareExtras>("get_hardware_extras"),
         invoke<TcpConnectionItem[]>("get_active_connections"),
         invoke<BatteryHealthReport | null>("get_battery_health_report"),
         invoke<SystemDiagnosticsBundle>("get_driver_issues_and_updates"),
+        invoke<HardwareSpecSheet>("get_hardware_spec_sheet").catch(() => null),
+        invoke<SystemEventItem[]>("get_critical_events").catch(() => []),
       ]);
       setExtras(hw);
       setConnections(conns);
       setBatteryHealth(batt);
       setSysDiag(diag);
+      setSpecSheet(specs);
+      setCritEvents(events);
     } catch {
       // ignore
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleOptimizeRam = async () => {
+    try {
+      const msg = await invoke<string>("optimize_ram_working_sets");
+      setFeedback({ ok: true, msg });
+    } catch (e) {
+      setFeedback({ ok: false, msg: String(e) });
+    }
+  };
+
+  const handleRestorePoint = async () => {
+    try {
+      const msg = await invoke<string>("create_restore_point", {
+        description: "OmniPC Snapshot",
+      });
+      setFeedback({ ok: true, msg });
+    } catch (e) {
+      setFeedback({ ok: false, msg: String(e) });
     }
   };
 
@@ -166,16 +194,30 @@ export const ToolkitView: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleGameBoost}
-            className="flex items-center gap-1.5 rounded-xl bg-cyan-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-cyan-400"
+            className="flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200"
           >
             <Flame className="h-3.5 w-3.5" />
             Game Boost
           </button>
           <button
-            onClick={handleExportReport}
-            className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0D0F16] px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.06]"
+            onClick={handleOptimizeRam}
+            className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0D0F16] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.06]"
           >
-            <FileText className="h-3.5 w-3.5 text-cyan-400" />
+            <Zap className="h-3.5 w-3.5 text-zinc-300" />
+            Optimize RAM
+          </button>
+          <button
+            onClick={handleRestorePoint}
+            className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0D0F16] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.06]"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+            Restore Point
+          </button>
+          <button
+            onClick={handleExportReport}
+            className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0D0F16] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.06]"
+          >
+            <FileText className="h-3.5 w-3.5 text-zinc-300" />
             Export Report
           </button>
         </div>
@@ -518,6 +560,97 @@ export const ToolkitView: React.FC = () => {
               )}
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Hardware Spec Sheet & Crash/Event Log */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-white/[0.06] bg-[#11131B] p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <Cpu className="h-4 w-4 text-zinc-300" />
+            <h2 className="text-sm font-semibold text-white">
+              Hardware Spec Sheet
+            </h2>
+          </div>
+          {specSheet ? (
+            <div className="space-y-2 text-xs">
+              <div className="flex justify-between gap-2">
+                <span className="text-zinc-500">System Model</span>
+                <span className="truncate font-medium text-zinc-200">
+                  {specSheet.system_model}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-zinc-500">Motherboard</span>
+                <span className="truncate font-medium text-zinc-200">
+                  {specSheet.motherboard}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-zinc-500">BIOS</span>
+                <span className="font-mono text-zinc-300">
+                  {specSheet.bios_version}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-zinc-500">Memory Config</span>
+                <span className="tabular-nums text-zinc-200">
+                  {specSheet.ram_sticks}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-zinc-500">OS Build</span>
+                <span className="tabular-nums text-zinc-300">
+                  {specSheet.os_build} ({specSheet.architecture})
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="text-xs text-zinc-500">Loading hardware specs...</div>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-white/[0.06] bg-[#11131B] p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-amber-400" />
+              <h2 className="text-sm font-semibold text-white">
+                Recent System Crashes & Errors ({critEvents.length})
+              </h2>
+            </div>
+          </div>
+          <div className="max-h-44 space-y-1.5 overflow-auto text-xs">
+            {critEvents.length === 0 ? (
+              <div className="text-zinc-500">
+                No recent critical system errors found.
+              </div>
+            ) : (
+              critEvents.slice(0, 12).map((ev, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-lg border border-white/[0.05] bg-[#0D0F16] px-3 py-2"
+                >
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span
+                      className={
+                        ev.level === "Critical"
+                          ? "font-semibold text-rose-400"
+                          : "font-medium text-amber-400"
+                      }
+                    >
+                      {ev.level} • {ev.provider} (#{ev.event_id})
+                    </span>
+                    <span className="tabular-nums text-zinc-500">
+                      {ev.time_created}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 truncate text-[11px] text-zinc-400">
+                    {ev.message}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       </div>
 

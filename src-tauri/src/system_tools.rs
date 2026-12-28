@@ -1082,6 +1082,259 @@ pub async fn control_windows_service(name: String, action: String) -> Result<Str
     }
 }
 
+#[derive(Debug, Serialize, Clone)]
+pub struct SystemEventItem {
+    pub time_created: String,
+    pub level: String,
+    pub provider: String,
+    pub event_id: u32,
+    pub message: String,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct HardwareSpecSheet {
+    pub motherboard: String,
+    pub bios_version: String,
+    pub ram_sticks: String,
+    pub os_build: String,
+    pub architecture: String,
+    pub system_model: String,
+}
+
+#[tauri::command]
+pub async fn get_critical_events() -> Result<Vec<SystemEventItem>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            let script = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$ev = @(Get-WinEvent -FilterHashtable @{LogName='System'; Level=1,2} -MaxEvents 25 | ForEach-Object {
+    [PSCustomObject]@{
+        TimeCreated = if ($_.TimeCreated) { $_.TimeCreated.ToString('yyyy-MM-dd HH:mm') } else { '—' }
+        Level = if ($_.Level -eq 1) { 'Critical' } else { 'Error' }
+        Provider = [string]$_.ProviderName
+        EventId = [uint32]$_.Id
+        Message = if ($_.Message) { ([string]$_.Message -split "`r?`n")[0] } else { 'No details' }
+    }
+})
+$ev | ConvertTo-Json -Compress
+"#;
+            let out = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", script])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("Failed to read Windows Event Log: {}", e))?;
+
+            let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if raw.is_empty() {
+                return Ok(Vec::new());
+            }
+
+            #[derive(Deserialize)]
+            #[serde(rename_all = "PascalCase")]
+            struct PsEv {
+                time_created: String,
+                level: String,
+                provider: String,
+                event_id: u32,
+                message: String,
+            }
+
+            let list: Vec<PsEv> = if raw.starts_with('[') {
+                serde_json::from_str(&raw).map_err(|e| format!("Parse error: {}", e))?
+            } else {
+                vec![serde_json::from_str(&raw).map_err(|e| format!("Parse error: {}", e))?]
+            };
+
+            Ok(list
+                .into_iter()
+                .map(|e| SystemEventItem {
+                    time_created: e.time_created,
+                    level: e.level,
+                    provider: e.provider,
+                    event_id: e.event_id,
+                    message: e.message,
+                })
+                .collect())
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    Ok(Vec::new())
+}
+
+#[tauri::command]
+pub async fn optimize_ram_working_sets() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            use sysinfo::System;
+
+            #[link(name = "kernel32")]
+            unsafe extern "system" {
+                fn OpenProcess(desired_access: u32, inherit_handle: i32, pid: u32) -> *mut std::ffi::c_void;
+                fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+            }
+            #[link(name = "psapi")]
+            unsafe extern "system" {
+                fn EmptyWorkingSet(h_process: *mut std::ffi::c_void) -> i32;
+            }
+
+            const PROCESS_QUERY_INFORMATION: u32 = 0x0400;
+            const PROCESS_SET_QUOTA: u32 = 0x0100;
+
+            let mut sys = System::new_all();
+            sys.refresh_memory();
+            sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+            let before_used = sys.used_memory();
+
+            let mut trimmed_count = 0u32;
+            for (pid, _) in sys.processes() {
+                let p = pid.as_u32();
+                if p <= 4 {
+                    continue;
+                }
+                unsafe {
+                    let h = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_SET_QUOTA, 0, p);
+                    if !h.is_null() {
+                        if EmptyWorkingSet(h) != 0 {
+                            trimmed_count += 1;
+                        }
+                        CloseHandle(h);
+                    }
+                }
+            }
+
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            sys.refresh_memory();
+            let after_used = sys.used_memory();
+            let freed_mb = before_used.saturating_sub(after_used) / (1024 * 1024);
+
+            Ok(format!(
+                "Trimmed {} user processes • Reclaimed ~{} MB RAM.",
+                trimmed_count, freed_mb
+            ))
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    Err("Not supported".to_string())
+}
+
+#[tauri::command]
+pub async fn get_hardware_spec_sheet() -> Result<HardwareSpecSheet, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            let script = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$bb = Get-CimInstance Win32_BaseBoard | Select-Object -First 1 Manufacturer, Product
+$bios = Get-CimInstance Win32_BIOS | Select-Object -First 1 SMBIOSBIOSVersion
+$cs = Get-CimInstance Win32_ComputerSystem | Select-Object -First 1 Manufacturer, Model
+$os = Get-CimInstance Win32_OperatingSystem | Select-Object -First 1 BuildNumber, OSArchitecture
+$mems = @(Get-CimInstance Win32_PhysicalMemory)
+$ramSummary = if ($mems.Count -gt 0) {
+    $cap = [math]::Round(($mems[0].Capacity / 1GB), 0)
+    $spd = $mems[0].ConfiguredClockSpeed
+    "$($mems.Count) × ${cap} GB @ ${spd} MHz"
+} else { 'Unknown' }
+[PSCustomObject]@{
+    Motherboard = "$($bb.Manufacturer) $($bb.Product)".Trim()
+    BiosVersion = [string]$bios.SMBIOSBIOSVersion
+    RamSticks = $ramSummary
+    OsBuild = "Build $($os.BuildNumber)"
+    Architecture = [string]$os.OSArchitecture
+    SystemModel = "$($cs.Manufacturer) $($cs.Model)".Trim()
+} | ConvertTo-Json -Compress
+"#;
+            let out = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", script])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("Failed to query hardware specs: {}", e))?;
+
+            let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if raw.is_empty() {
+                return Err("Empty spec response".to_string());
+            }
+
+            #[derive(Deserialize)]
+            #[serde(rename_all = "PascalCase")]
+            struct PsSpec {
+                motherboard: String,
+                bios_version: String,
+                ram_sticks: String,
+                os_build: String,
+                architecture: String,
+                system_model: String,
+            }
+
+            let p: PsSpec =
+                serde_json::from_str(&raw).map_err(|e| format!("Parse error: {}", e))?;
+            Ok(HardwareSpecSheet {
+                motherboard: p.motherboard,
+                bios_version: p.bios_version,
+                ram_sticks: p.ram_sticks,
+                os_build: p.os_build,
+                architecture: p.architecture,
+                system_model: p.system_model,
+            })
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    Err("Not supported".to_string())
+}
+
+#[tauri::command]
+pub async fn create_restore_point(description: Option<String>) -> Result<String, String> {
+    let raw_desc = description.unwrap_or_else(|| "OmniPC Restore Point".to_string());
+    let clean_desc: String = raw_desc
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == ' ' || *c == '-' || *c == '_')
+        .take(60)
+        .collect();
+    let label = if clean_desc.trim().is_empty() {
+        "OmniPC Restore Point".to_string()
+    } else {
+        clean_desc.trim().to_string()
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            let ps_inner = format!(
+                "Checkpoint-Computer -Description '{}' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop",
+                label
+            );
+            let launcher = format!(
+                "$p = Start-Process powershell -ArgumentList '-NoProfile','-Command',\"{}\" -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
+                ps_inner
+            );
+            let out = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", &launcher])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("UAC cancelled or failed: {}", e))?;
+            if out.status.success() {
+                Ok(format!("Created Windows Restore Point '{}'.", label))
+            } else {
+                Err("Could not create restore point (UAC cancelled, System Protection disabled, or 24h cooldown active).".to_string())
+            }
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = label;
+        Err("Not supported".to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{build_repair_command, parse_battery_xml_metrics, validate_service_cmd};

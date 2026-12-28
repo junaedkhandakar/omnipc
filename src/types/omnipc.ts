@@ -6,7 +6,8 @@ export type TabId =
   | "startup"
   | "apps"
   | "power"
-  | "toolkit";
+  | "toolkit"
+  | "settings";
 
 export interface GpuTelemetry {
   name: string;
@@ -262,4 +263,45 @@ export interface ScheduledTaskItem {
   task_path: string;
   state: string;
   description: string;
+}
+
+export interface AppSettings {
+  launch_at_startup: boolean;
+  minimize_to_tray: boolean;
+  check_updates_on_launch: boolean;
+  telemetry_interval_ms: number;
+  accent_color: string;
+  acrylic_enabled: boolean;
+}
+
+export interface UpdateCheckResult {
+  current_version: string;
+  latest_version: string;
+  update_available: boolean;
+  release_name: string;
+  release_notes: string;
+  download_url: string | null;
+  html_url: string;
+}
+
+export interface SystemEventItem {
+  time_created: string;
+  level: string;
+  provider: string;
+  event_id: number;
+  message: string;
+}
+
+export interface HardwareSpecSheet {
+  motherboard: string;
+  bios_version: string;
+  ram_sticks: string;
+  os_build: string;
+  architecture: string;
+  system_model: string;
+}
+
+export interface HostsEntry {
+  ip: string;
+  domain: string;
 }
