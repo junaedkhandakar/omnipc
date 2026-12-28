@@ -1,5 +1,6 @@
 mod disk_analyzer;
 mod partitions;
+mod power_tools;
 mod system_tools;
 mod telemetry;
 
@@ -75,6 +76,7 @@ pub fn run() {
             telemetry::get_system_telemetry,
             telemetry::get_top_processes,
             telemetry::kill_process,
+            telemetry::kill_process_tree,
             disk_analyzer::get_logical_volumes,
             disk_analyzer::get_physical_drives_health,
             disk_analyzer::scan_directory,
@@ -83,12 +85,14 @@ pub fn run() {
             disk_analyzer::find_duplicates,
             disk_analyzer::benchmark_drive,
             disk_analyzer::trim_volume,
+            disk_analyzer::eject_removable_drive,
             partitions::get_disk_layouts,
             partitions::get_partition_supported_size,
             partitions::run_partition_action,
             system_tools::get_startup_items,
             system_tools::toggle_startup_item,
             system_tools::get_windows_services,
+            system_tools::control_windows_service,
             system_tools::get_hardware_extras,
             system_tools::run_quick_tweak,
             system_tools::get_installed_apps,
@@ -99,6 +103,13 @@ pub fn run() {
             system_tools::benchmark_dns,
             system_tools::run_game_boost,
             system_tools::export_health_report,
+            system_tools::get_battery_health_report,
+            system_tools::get_driver_issues_and_updates,
+            system_tools::run_system_repair,
+            power_tools::get_env_path_entries,
+            power_tools::update_user_path_entry,
+            power_tools::get_scheduled_tasks,
+            power_tools::toggle_scheduled_task,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

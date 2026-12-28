@@ -34,6 +34,11 @@ const AppsView = lazy(() =>
     default: m.AppsView,
   }))
 );
+const PowerToolsView = lazy(() =>
+  import("./components/PowerToolsView").then((m) => ({
+    default: m.PowerToolsView,
+  }))
+);
 const ToolkitView = lazy(() =>
   import("./components/ToolkitView").then((m) => ({
     default: m.ToolkitView,
@@ -103,6 +108,7 @@ function App() {
               {activeTab === "processes" && "Process Monitor"}
               {activeTab === "startup" && "Startup Apps & Services"}
               {activeTab === "apps" && "Apps & Winget Updater"}
+              {activeTab === "power" && "Power Tools"}
               {activeTab === "toolkit" && "System Toolkit & Network"}
             </h1>
             <p className="mt-0.5 text-xs text-zinc-400">
@@ -118,8 +124,10 @@ function App() {
                 "Toggle user startup programs and inspect Windows background services"}
               {activeTab === "apps" &&
                 "Manage installed software and update outdated packages via winget"}
+              {activeTab === "power" &&
+                "Manage Environment PATH directories and non-Microsoft Scheduled Tasks"}
               {activeTab === "toolkit" &&
-                "Game Boost, DNS benchmark, active TCP ports, and diagnostic export"}
+                "Battery wear, SFC/DISM repair, Game Boost, DNS & TCP port monitor"}
             </p>
           </div>
         </header>
@@ -147,6 +155,7 @@ function App() {
           {activeTab === "processes" && <ProcessesView />}
           {activeTab === "startup" && <StartupView />}
           {activeTab === "apps" && <AppsView />}
+          {activeTab === "power" && <PowerToolsView />}
           {activeTab === "toolkit" && <ToolkitView />}
         </Suspense>
       </main>

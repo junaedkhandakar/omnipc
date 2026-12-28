@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Activity,
+  AlertTriangle,
+  BatteryCharging,
   Cpu,
   FileText,
   Flame,
@@ -11,12 +13,16 @@ import {
   Network,
   RefreshCw,
   RotateCw,
+  ShieldCheck,
   Wifi,
+  Wrench,
   Zap,
 } from "lucide-react";
 import type {
+  BatteryHealthReport,
   DnsBenchmarkItem,
   HardwareExtras,
+  SystemDiagnosticsBundle,
   TcpConnectionItem,
 } from "../types/omnipc";
 
@@ -27,6 +33,11 @@ export const ToolkitView: React.FC = () => {
   const [connFilter, setConnFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [benchingDns, setBenchingDns] = useState(false);
+  const [batteryHealth, setBatteryHealth] = useState<BatteryHealthReport | null>(
+    null
+  );
+  const [sysDiag, setSysDiag] = useState<SystemDiagnosticsBundle | null>(null);
+  const [repairBusy, setRepairBusy] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(
     null
   );
@@ -34,16 +45,33 @@ export const ToolkitView: React.FC = () => {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [hw, conns] = await Promise.all([
+      const [hw, conns, batt, diag] = await Promise.all([
         invoke<HardwareExtras>("get_hardware_extras"),
         invoke<TcpConnectionItem[]>("get_active_connections"),
+        invoke<BatteryHealthReport | null>("get_battery_health_report"),
+        invoke<SystemDiagnosticsBundle>("get_driver_issues_and_updates"),
       ]);
       setExtras(hw);
       setConnections(conns);
+      setBatteryHealth(batt);
+      setSysDiag(diag);
     } catch {
       // ignore
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleRepair = async (mode: "sfc" | "dism_check" | "dism_restore") => {
+    setRepairBusy(mode);
+    setFeedback(null);
+    try {
+      const msg = await invoke<string>("run_system_repair", { mode });
+      setFeedback({ ok: true, msg });
+    } catch (e) {
+      setFeedback({ ok: false, msg: String(e) });
+    } finally {
+      setRepairBusy(null);
     }
   };
 
@@ -380,6 +408,116 @@ export const ToolkitView: React.FC = () => {
               ))}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      {/* Battery Wear & System Repair */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-white/[0.06] bg-[#11131B] p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <BatteryCharging className="h-4 w-4 text-emerald-400" />
+            <h2 className="text-sm font-semibold text-white">
+              Battery Health & Wear
+            </h2>
+          </div>
+          {batteryHealth ? (
+            <div className="grid grid-cols-2 gap-3 text-xs tabular-nums">
+              <div className="rounded-xl border border-white/[0.06] bg-[#0D0F16] p-3">
+                <div className="text-zinc-500">Wear Level</div>
+                <div className="mt-1 text-lg font-semibold text-white">
+                  {batteryHealth.wear_percent.toFixed(1)}%
+                </div>
+              </div>
+              <div className="rounded-xl border border-white/[0.06] bg-[#0D0F16] p-3">
+                <div className="text-zinc-500">Cycle Count</div>
+                <div className="mt-1 text-lg font-semibold text-white">
+                  {batteryHealth.cycle_count ?? "—"}
+                </div>
+              </div>
+              <div className="rounded-xl border border-white/[0.06] bg-[#0D0F16] p-3">
+                <div className="text-zinc-500">Design Capacity</div>
+                <div className="mt-1 font-medium text-zinc-200">
+                  {(batteryHealth.design_capacity_mwh / 1000).toFixed(1)} Wh
+                </div>
+              </div>
+              <div className="rounded-xl border border-white/[0.06] bg-[#0D0F16] p-3">
+                <div className="text-zinc-500">Full Charge</div>
+                <div className="mt-1 font-medium text-zinc-200">
+                  {(batteryHealth.full_charge_capacity_mwh / 1000).toFixed(1)} Wh
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="text-xs text-zinc-500">
+              No battery report available (Desktop AC or unavailable).
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-white/[0.06] bg-[#11131B] p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <Wrench className="h-4 w-4 text-zinc-300" />
+            <h2 className="text-sm font-semibold text-white">
+              Windows Integrity & Driver Check
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              disabled={repairBusy !== null}
+              onClick={() => handleRepair("dism_check")}
+              className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0D0F16] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-white/[0.06] disabled:opacity-40"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+              {repairBusy === "dism_check" ? "Running..." : "DISM CheckHealth"}
+            </button>
+            <button
+              disabled={repairBusy !== null}
+              onClick={() => handleRepair("sfc")}
+              className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0D0F16] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-white/[0.06] disabled:opacity-40"
+            >
+              <Wrench className="h-3.5 w-3.5 text-zinc-300" />
+              {repairBusy === "sfc" ? "Scanning..." : "SFC /scannow"}
+            </button>
+            <button
+              disabled={repairBusy !== null}
+              onClick={() => handleRepair("dism_restore")}
+              className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0D0F16] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-white/[0.06] disabled:opacity-40"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-amber-400" />
+              {repairBusy === "dism_restore" ? "Restoring..." : "DISM RestoreHealth"}
+            </button>
+          </div>
+
+          {sysDiag && (
+            <div className="space-y-1.5 pt-1 text-xs">
+              <div className="flex items-center justify-between text-zinc-400">
+                <span>Device Driver Issues</span>
+                {sysDiag.driver_issues.length === 0 ? (
+                  <span className="text-emerald-400">All devices OK</span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-amber-400">
+                    <AlertTriangle className="h-3 w-3" />
+                    {sysDiag.driver_issues.length} issue(s)
+                  </span>
+                )}
+              </div>
+              {sysDiag.driver_issues.slice(0, 3).map((d, i) => (
+                <div
+                  key={i}
+                  className="truncate rounded-lg bg-[#0D0F16] px-2.5 py-1 text-[11px] text-amber-300"
+                >
+                  {d.name} ({d.status})
+                </div>
+              ))}
+              {sysDiag.recent_updates.length > 0 && (
+                <div className="text-[11px] text-zinc-500">
+                  Latest Update: {sysDiag.recent_updates[0].hotfix_id} (
+                  {sysDiag.recent_updates[0].installed_on})
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

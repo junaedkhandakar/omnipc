@@ -5,6 +5,7 @@ export type TabId =
   | "processes"
   | "startup"
   | "apps"
+  | "power"
   | "toolkit";
 
 export interface GpuTelemetry {
@@ -52,6 +53,7 @@ export interface ProcessItem {
   memory_bytes: number;
   status: string;
   is_system: boolean;
+  exe_path: string | null;
 }
 
 export interface PhysicalDriveHealth {
@@ -223,4 +225,41 @@ export interface DnsBenchmarkItem {
   provider: string;
   ip: string;
   latency_ms: number | null;
+}
+
+export interface BatteryHealthReport {
+  design_capacity_mwh: number;
+  full_charge_capacity_mwh: number;
+  wear_percent: number;
+  cycle_count: number | null;
+}
+
+export interface DriverIssueItem {
+  name: string;
+  class_name: string;
+  status: string;
+}
+
+export interface HotfixItem {
+  hotfix_id: string;
+  description: string;
+  installed_on: string;
+}
+
+export interface SystemDiagnosticsBundle {
+  driver_issues: DriverIssueItem[];
+  recent_updates: HotfixItem[];
+}
+
+export interface EnvPathEntry {
+  path: string;
+  scope: string;
+  exists: boolean;
+}
+
+export interface ScheduledTaskItem {
+  task_name: string;
+  task_path: string;
+  state: string;
+  description: string;
 }

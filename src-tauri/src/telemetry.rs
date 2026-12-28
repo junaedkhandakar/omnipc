@@ -58,6 +58,7 @@ pub struct ProcessItem {
     pub memory_bytes: u64,
     pub status: String,
     pub is_system: bool,
+    pub exe_path: Option<String>,
 }
 
 pub struct TelemetryState {
@@ -363,6 +364,7 @@ pub fn get_top_processes(
                 memory_bytes: proc_info.memory(),
                 status,
                 is_system,
+                exe_path: proc_info.exe().map(|p| p.to_string_lossy().to_string()),
             }
         })
         .collect();
@@ -397,6 +399,36 @@ pub fn kill_process(state: tauri::State<TelemetryState>, pid: u32) -> Result<Str
             "Could not terminate {} (PID {}). It may require administrator privileges.",
             name, pid
         ))
+    }
+}
+
+#[tauri::command]
+pub fn kill_process_tree(pid: u32) -> Result<String, String> {
+    if pid <= 4 {
+        return Err("Cannot terminate core Windows system process.".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let out = std::process::Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| format!("Failed to run taskkill: {}", e))?;
+        if out.status.success() {
+            Ok(format!("Terminated process tree for PID {}", pid))
+        } else {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            Err(if err.is_empty() {
+                format!("Could not terminate process tree for PID {}", pid)
+            } else {
+                err
+            })
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = pid;
+        Err("Not supported".to_string())
     }
 }
 

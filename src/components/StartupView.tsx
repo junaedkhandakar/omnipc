@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Power, RefreshCw, Search, Server } from "lucide-react";
+import { Play, Power, RefreshCw, RotateCw, Search, Server, Square } from "lucide-react";
 import type { ServiceItem, StartupItem } from "../types/omnipc";
 
 export const StartupView: React.FC = () => {
@@ -48,6 +48,22 @@ export const StartupView: React.FC = () => {
             : p
         )
       );
+    } catch (e) {
+      setFeedback({ ok: false, msg: String(e) });
+    }
+  };
+
+  const handleServiceAction = async (
+    name: string,
+    action: "start" | "stop" | "restart"
+  ) => {
+    try {
+      const msg = await invoke<string>("control_windows_service", {
+        name,
+        action,
+      });
+      setFeedback({ ok: true, msg });
+      await loadData();
     } catch (e) {
       setFeedback({ ok: false, msg: String(e) });
     }
@@ -193,18 +209,19 @@ export const StartupView: React.FC = () => {
                 <th className="px-4 py-3 font-medium">Display Name</th>
                 <th className="px-4 py-3 font-medium">Service</th>
                 <th className="px-4 py-3 font-medium">Startup Type</th>
-                <th className="px-4 py-3 font-medium text-right">Status</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium text-right">Control</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.04]">
               {filteredServices.map((svc) => (
                 <tr key={svc.name} className="hover:bg-white/[0.02]">
-                  <td className="px-4 py-2.5 font-medium text-zinc-200 max-w-[260px] truncate">
+                  <td className="px-4 py-2.5 font-medium text-zinc-200 max-w-[240px] truncate">
                     {svc.display_name}
                   </td>
                   <td className="px-4 py-2.5 text-zinc-400">{svc.name}</td>
                   <td className="px-4 py-2.5 text-zinc-400">{svc.start_type}</td>
-                  <td className="px-4 py-2.5 text-right">
+                  <td className="px-4 py-2.5">
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                         svc.status === "Running"
@@ -214,6 +231,36 @@ export const StartupView: React.FC = () => {
                     >
                       {svc.status}
                     </span>
+                  </td>
+                  <td className="px-4 py-2.5 text-right">
+                    <div className="inline-flex items-center gap-1">
+                      {svc.status !== "Running" ? (
+                        <button
+                          onClick={() => handleServiceAction(svc.name, "start")}
+                          title="Start Service (UAC)"
+                          className="rounded p-1.5 text-emerald-400 hover:bg-emerald-500/15"
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => handleServiceAction(svc.name, "restart")}
+                            title="Restart Service (UAC)"
+                            className="rounded p-1.5 text-zinc-300 hover:bg-white/[0.08]"
+                          >
+                            <RotateCw className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleServiceAction(svc.name, "stop")}
+                            title="Stop Service (UAC)"
+                            className="rounded p-1.5 text-rose-400 hover:bg-rose-500/15"
+                          >
+                            <Square className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

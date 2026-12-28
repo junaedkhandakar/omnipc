@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { RefreshCw, Search, ShieldAlert, XCircle } from "lucide-react";
+import { FolderOpen, RefreshCw, Search, ShieldAlert, XCircle } from "lucide-react";
 import type { ProcessItem } from "../types/omnipc";
 import { formatBytes } from "../utils/format";
 
@@ -50,15 +50,27 @@ export const ProcessesView: React.FC = () => {
     return base;
   }, [processes, query, sortBy]);
 
-  const handleKill = async (proc: ProcessItem) => {
+  const handleKill = async (proc: ProcessItem, tree = false) => {
     try {
-      const msg = await invoke<string>("kill_process", { pid: proc.pid });
+      const msg = await invoke<string>(
+        tree ? "kill_process_tree" : "kill_process",
+        { pid: proc.pid }
+      );
       setFeedback({ ok: true, msg });
       setConfirmKill(null);
       loadProcesses();
     } catch (e) {
       setFeedback({ ok: false, msg: String(e) });
       setConfirmKill(null);
+    }
+  };
+
+  const handleReveal = async (exePath: string | null) => {
+    if (!exePath) return;
+    try {
+      await invoke("reveal_in_explorer", { path: exePath });
+    } catch (e) {
+      setFeedback({ ok: false, msg: String(e) });
     }
   };
 
@@ -176,14 +188,24 @@ export const ProcessesView: React.FC = () => {
                     {formatBytes(proc.memory_bytes)}
                   </td>
                   <td className="px-4 py-2.5 text-right">
-                    <button
-                      disabled={proc.is_system}
-                      onClick={() => setConfirmKill(proc)}
-                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium text-rose-400 hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-30"
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                      End
-                    </button>
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        disabled={!proc.exe_path}
+                        onClick={() => handleReveal(proc.exe_path)}
+                        title={proc.exe_path || "Path unavailable"}
+                        className="rounded-lg p-1 text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-25"
+                      >
+                        <FolderOpen className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        disabled={proc.is_system}
+                        onClick={() => setConfirmKill(proc)}
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium text-rose-400 hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-30"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        End
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))
@@ -218,7 +240,13 @@ export const ProcessesView: React.FC = () => {
                 Cancel
               </button>
               <button
-                onClick={() => handleKill(confirmKill)}
+                onClick={() => handleKill(confirmKill, true)}
+                className="rounded-xl border border-rose-500/35 bg-rose-500/15 px-4 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/25"
+              >
+                End Tree
+              </button>
+              <button
+                onClick={() => handleKill(confirmKill, false)}
                 className="rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-400"
               >
                 End Process

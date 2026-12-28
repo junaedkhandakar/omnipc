@@ -7,6 +7,7 @@ import {
   PieChart,
   Power,
   ShieldCheck,
+  Terminal,
   Wrench,
 } from "lucide-react";
 import type { TabId } from "../types/omnipc";
@@ -58,6 +59,7 @@ const NAV_GROUPS: {
     items: [
       { id: "startup", label: "Startup & Services", icon: Power },
       { id: "apps", label: "Apps & Updates", icon: Package },
+      { id: "power", label: "Power Tools", icon: Terminal },
       { id: "toolkit", label: "System Toolkit", icon: Wrench },
     ],
   },

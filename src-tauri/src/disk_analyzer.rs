@@ -719,6 +719,44 @@ pub async fn trim_volume(drive_letter: String) -> Result<String, String> {
     Err("Not supported".to_string())
 }
 
+#[tauri::command]
+pub async fn eject_removable_drive(drive_letter: String) -> Result<String, String> {
+    let letter = drive_letter
+        .trim()
+        .trim_end_matches('\\')
+        .trim_end_matches(':')
+        .to_uppercase();
+    if letter.len() != 1 || !letter.chars().next().unwrap_or(' ').is_ascii_uppercase() {
+        return Err("Invalid drive letter.".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            let ps = format!(
+                "$vol = New-Object -ComObject Shell.Application; $item = $vol.NameSpace(17).ParseName('{}:'); if ($null -eq $item) {{ throw 'Drive not found' }}; $item.InvokeVerb('Eject')",
+                letter
+            );
+            let out = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("Failed to eject {}: {}", letter, e))?;
+            if out.status.success() {
+                Ok(format!("Safely ejected {}:", letter))
+            } else {
+                Err(format!(
+                    "Could not eject {}:. Close any open files on the drive.",
+                    letter
+                ))
+            }
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    Err("Not supported".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::categorize_extension;

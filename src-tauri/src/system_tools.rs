@@ -795,3 +795,312 @@ $($disks | ForEach-Object { "- $($_.FriendlyName) ($($_.BusType) $($_.MediaType)
     #[cfg(not(target_os = "windows"))]
     Err("Not supported".to_string())
 }
+
+#[derive(Debug, Serialize, Clone)]
+pub struct BatteryHealthReport {
+    pub design_capacity_mwh: u64,
+    pub full_charge_capacity_mwh: u64,
+    pub wear_percent: f64,
+    pub cycle_count: Option<u64>,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct DriverIssueItem {
+    pub name: String,
+    pub class_name: String,
+    pub status: String,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct HotfixItem {
+    pub hotfix_id: String,
+    pub description: String,
+    pub installed_on: String,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct SystemDiagnosticsBundle {
+    pub driver_issues: Vec<DriverIssueItem>,
+    pub recent_updates: Vec<HotfixItem>,
+}
+
+fn extract_xml_tag_u64(xml: &str, tag: &str) -> Option<u64> {
+    let open = format!("<{}>", tag);
+    let close = format!("</{}>", tag);
+    let start = xml.find(&open)? + open.len();
+    let end = start + xml[start..].find(&close)?;
+    xml[start..end].trim().parse::<u64>().ok()
+}
+
+pub fn parse_battery_xml_metrics(xml: &str) -> Option<BatteryHealthReport> {
+    let design = extract_xml_tag_u64(xml, "DesignCapacity")?;
+    let full = extract_xml_tag_u64(xml, "FullChargeCapacity")?;
+    let cycle_count = extract_xml_tag_u64(xml, "CycleCount");
+    let wear_percent = if design > 0 && full <= design {
+        ((design - full) as f64 / design as f64) * 100.0
+    } else {
+        0.0
+    };
+    Some(BatteryHealthReport {
+        design_capacity_mwh: design,
+        full_charge_capacity_mwh: full,
+        wear_percent,
+        cycle_count,
+    })
+}
+
+#[tauri::command]
+pub async fn get_battery_health_report() -> Result<Option<BatteryHealthReport>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            let xml_path = std::env::temp_dir().join(format!(
+                "omnipc_battery_{}.xml",
+                std::process::id()
+            ));
+            let out = std::process::Command::new("powercfg")
+                .args([
+                    "/batteryreport",
+                    "/xml",
+                    "/output",
+                    &xml_path.to_string_lossy(),
+                ])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("Failed to run powercfg: {}", e))?;
+
+            if !out.status.success() {
+                let _ = std::fs::remove_file(&xml_path);
+                return Ok(None);
+            }
+
+            let xml = std::fs::read_to_string(&xml_path).unwrap_or_default();
+            let _ = std::fs::remove_file(&xml_path);
+            Ok(parse_battery_xml_metrics(&xml))
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    Ok(None)
+}
+
+#[tauri::command]
+pub async fn get_driver_issues_and_updates() -> Result<SystemDiagnosticsBundle, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            let script = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$drivers = @(Get-PnpDevice | Where-Object { $_.Status -ne 'OK' -and $_.FriendlyName } |
+    Select-Object -First 30 @{N='Name';E={[string]$_.FriendlyName}}, @{N='ClassName';E={[string]$_.Class}}, @{N='Status';E={[string]$_.Status}})
+$hotfixes = @(Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 12 @{N='HotfixId';E={[string]$_.HotFixID}}, @{N='Description';E={[string]$_.Description}}, @{N='InstalledOn';E={if ($_.InstalledOn) { $_.InstalledOn.ToString('yyyy-MM-dd') } else { '—' }}})
+[PSCustomObject]@{ DriverIssues = $drivers; RecentUpdates = $hotfixes } | ConvertTo-Json -Depth 3 -Compress
+"#;
+            let out = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", script])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("Failed to query diagnostics: {}", e))?;
+
+            let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if raw.is_empty() {
+                return Ok(SystemDiagnosticsBundle {
+                    driver_issues: Vec::new(),
+                    recent_updates: Vec::new(),
+                });
+            }
+
+            #[derive(Deserialize)]
+            #[serde(rename_all = "PascalCase")]
+            struct PsDriver {
+                name: String,
+                class_name: String,
+                status: String,
+            }
+            #[derive(Deserialize)]
+            #[serde(rename_all = "PascalCase")]
+            struct PsHotfix {
+                hotfix_id: String,
+                description: String,
+                installed_on: String,
+            }
+            #[derive(Deserialize)]
+            #[serde(rename_all = "PascalCase")]
+            struct PsDiag {
+                driver_issues: Vec<PsDriver>,
+                recent_updates: Vec<PsHotfix>,
+            }
+
+            let parsed: PsDiag =
+                serde_json::from_str(&raw).map_err(|e| format!("Parse error: {}", e))?;
+            Ok(SystemDiagnosticsBundle {
+                driver_issues: parsed
+                    .driver_issues
+                    .into_iter()
+                    .map(|d| DriverIssueItem {
+                        name: d.name,
+                        class_name: d.class_name,
+                        status: d.status,
+                    })
+                    .collect(),
+                recent_updates: parsed
+                    .recent_updates
+                    .into_iter()
+                    .map(|h| HotfixItem {
+                        hotfix_id: h.hotfix_id,
+                        description: h.description,
+                        installed_on: h.installed_on,
+                    })
+                    .collect(),
+            })
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    Ok(SystemDiagnosticsBundle {
+        driver_issues: Vec::new(),
+        recent_updates: Vec::new(),
+    })
+}
+
+fn build_repair_command(mode: &str) -> Result<(&'static str, &'static str), String> {
+    match mode {
+        "sfc" => Ok(("sfc /scannow", "SFC System File Check")),
+        "dism_check" => Ok((
+            "DISM /Online /Cleanup-Image /CheckHealth",
+            "DISM Component Store Check",
+        )),
+        "dism_restore" => Ok((
+            "DISM /Online /Cleanup-Image /RestoreHealth",
+            "DISM Component Store Restore",
+        )),
+        _ => Err(format!("Unsupported repair mode: {}", mode)),
+    }
+}
+
+#[tauri::command]
+pub async fn run_system_repair(mode: String) -> Result<String, String> {
+    let (cmd, label) = build_repair_command(&mode)?;
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            let log_path = std::env::temp_dir().join(format!(
+                "omnipc_repair_{}.log",
+                std::process::id()
+            ));
+            let ps_inner = format!(
+                "{} | Out-File -FilePath '{}' -Encoding UTF8",
+                cmd,
+                log_path.to_string_lossy().replace('\'', "''")
+            );
+            let launcher = format!(
+                "$p = Start-Process powershell -ArgumentList '-NoProfile','-Command','{}' -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
+                ps_inner.replace('\'', "''")
+            );
+            let out = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", &launcher])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("UAC cancelled or failed: {}", e))?;
+
+            let log_text = std::fs::read_to_string(&log_path).unwrap_or_default();
+            let _ = std::fs::remove_file(&log_path);
+
+            if out.status.success() {
+                let summary = log_text
+                    .lines()
+                    .rev()
+                    .find(|l| !l.trim().is_empty())
+                    .unwrap_or("Completed successfully.")
+                    .trim()
+                    .to_string();
+                Ok(format!("{}: {}", label, summary))
+            } else {
+                Err(format!("{} cancelled or failed under UAC.", label))
+            }
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (cmd, label);
+        Err("Not supported".to_string())
+    }
+}
+
+fn validate_service_cmd(name: &str, action: &str) -> Result<String, String> {
+    if name.trim().is_empty()
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    {
+        return Err("Invalid Windows service name.".to_string());
+    }
+    let ps_verb = match action {
+        "start" => "Start-Service",
+        "stop" => "Stop-Service",
+        "restart" => "Restart-Service",
+        _ => return Err(format!("Unsupported service action: {}", action)),
+    };
+    Ok(format!("{} -Name '{}' -ErrorAction Stop", ps_verb, name))
+}
+
+#[tauri::command]
+pub async fn control_windows_service(name: String, action: String) -> Result<String, String> {
+    let ps_cmd = validate_service_cmd(&name, &action)?;
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            let launcher = format!(
+                "$p = Start-Process powershell -ArgumentList '-NoProfile','-Command',\"{}\" -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
+                ps_cmd
+            );
+            let out = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", &launcher])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("Service action failed: {}", e))?;
+            if out.status.success() {
+                Ok(format!("Service '{}' {} completed.", name, action))
+            } else {
+                Err(format!(
+                    "Could not {} service '{}' (UAC cancelled or service protected).",
+                    action, name
+                ))
+            }
+        })
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = ps_cmd;
+        Err("Not supported".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{build_repair_command, parse_battery_xml_metrics, validate_service_cmd};
+
+    #[test]
+    fn parses_battery_xml_wear() {
+        let sample = "<Battery><DesignCapacity>70000</DesignCapacity><FullChargeCapacity>63000</FullChargeCapacity><CycleCount>42</CycleCount></Battery>";
+        let rep = parse_battery_xml_metrics(sample).expect("should parse");
+        assert_eq!(rep.design_capacity_mwh, 70000);
+        assert_eq!(rep.full_charge_capacity_mwh, 63000);
+        assert_eq!(rep.cycle_count, Some(42));
+        assert!((rep.wear_percent - 10.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn validates_service_and_repair_commands() {
+        assert!(validate_service_cmd("Spooler", "restart").is_ok());
+        assert!(validate_service_cmd("bad;rm", "restart").is_err());
+        assert!(build_repair_command("dism_check").is_ok());
+        assert!(build_repair_command("unknown").is_err());
+    }
+}

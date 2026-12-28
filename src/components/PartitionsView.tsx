@@ -13,6 +13,7 @@ import {
   Tag,
   Trash2,
   Unlock,
+  Usb,
 } from "lucide-react";
 import type {
   DiskLayoutInfo,
@@ -401,6 +402,28 @@ export const PartitionsView: React.FC<{ onVolumesChanged: () => void }> = ({
                         <Stethoscope className="h-3 w-3" />
                         Scan
                       </button>
+                      {disk.bus_type.toUpperCase() === "USB" &&
+                        activePart.drive_letter && (
+                          <button
+                            onClick={async () => {
+                              try {
+                                const msg = await invoke<string>(
+                                  "eject_removable_drive",
+                                  { driveLetter: activePart.drive_letter }
+                                );
+                                setFeedback({ ok: true, msg });
+                                await loadLayouts();
+                                onVolumesChanged();
+                              } catch (e) {
+                                setFeedback({ ok: false, msg: String(e) });
+                              }
+                            }}
+                            className="flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.06]"
+                          >
+                            <Usb className="h-3 w-3" />
+                            Eject
+                          </button>
+                        )}
                       <button
                         disabled={
                           activePart.is_boot ||
