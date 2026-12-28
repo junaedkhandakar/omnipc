@@ -7,10 +7,10 @@ import {
   PieChart,
   Power,
   Settings,
-  ShieldCheck,
   Terminal,
   Wrench,
 } from "lucide-react";
+import { OmniLogo } from "./OmniLogo";
 import type { TabId } from "../types/omnipc";
 
 interface SidebarProps {
@@ -90,9 +90,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="space-y-5 overflow-y-auto">
         {/* Clean Brand Header */}
         <div className="flex items-center gap-2.5 px-1.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white ring-1 ring-white/15">
-            <ShieldCheck className="h-4 w-4" />
-          </div>
+          <OmniLogo className="h-9 w-9 shrink-0" />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="text-sm font-semibold tracking-tight text-white">

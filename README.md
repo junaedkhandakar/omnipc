@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/logo.svg" alt="OmniPC Logo" width="84" />
+</p>
+
 # OmniPC
 
 Lightweight, native Windows PC Manager built with **Tauri v2 (Rust + React/TypeScript + Tailwind CSS)**.

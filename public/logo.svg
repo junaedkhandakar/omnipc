@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Precision obsidian squircle base -->
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="#111215"/>
+  <rect x="28" y="28" width="456" height="456" rx="108" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="8"/>
+
+  <!-- Geometric Omni ring (open at top for precision power-bar notch) -->
+  <path
+    d="M 192 142 A 128 128 0 1 0 320 142"
+    stroke="#F4F4F5"
+    stroke-width="34"
+    stroke-linecap="round"
+  />
+
+  <!-- Vertical precision power/system bar -->
+  <line
+    x1="256"
+    y1="104"
+    x2="256"
+    y2="216"
+    stroke="#F4F4F5"
+    stroke-width="34"
+    stroke-linecap="round"
+  />
+
+  <!-- Minimalist cyan system core dot -->
+  <circle cx="256" cy="272" r="24" fill="#38BDF8"/>
+</svg>
